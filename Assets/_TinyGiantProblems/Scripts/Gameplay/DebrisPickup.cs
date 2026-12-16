@@ -87,6 +87,15 @@ namespace TinyGiantProblems
             }
             else
             {
+                if (stuck)
+                {
+                    // A little "pull me out" twitch every few seconds.
+                    wiggleAt -= Time.deltaTime;
+                    float w = wiggleAt < 0 ? Mathf.Sin(-wiggleAt * 30) * 9 * Mathf.Clamp01(1 + wiggleAt * 2) : 0;
+                    if (wiggleAt < -.5f) wiggleAt = Random.Range(2.5f, 5f);
+                    visual.localRotation = lean * Quaternion.Euler(0, 0, w);
+                    return;
+                }
                 // Gentle idle bob so loose salvage reads as collectable.
                 spin += Time.deltaTime;
                 visual.localPosition = Vector3.up * (.12f + Mathf.Sin(spin * 2.2f) * .06f);
@@ -111,9 +120,29 @@ namespace TinyGiantProblems
             if (parent) transform.SetParent(parent, true);
         }
 
+        // Junk poking out of the coat: half buried, leaning, and twitching now and then.
+        bool stuck; Quaternion lean; float wiggleAt;
+        public bool IsStuck => stuck;
+        public void StickInFur(Vector3 normal, float tilt)
+        {
+            stuck = true;
+            transform.rotation = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Random.Range(0, 360f), 0);
+            lean = Quaternion.Euler(tilt, 0, tilt * .6f);
+            var def = ItemCatalog.Get(item);
+            visual.localPosition = Vector3.down * (def != null ? def.size * .22f : .1f);
+            visual.localRotation = lean;
+            wiggleAt = Random.Range(1f, 4f);
+        }
+
         public bool Attract(Transform toward, float startSpeed = 4)
         {
             if (magnet) return true;
+            if (stuck)
+            {
+                stuck = false;
+                var pin = GetComponent<SkinPin>(); if (pin) Destroy(pin);
+                ProceduralSfx.Play(ProceduralSfx.Pop, .7f);
+            }
             magnet = toward; magnetSpeed = startSpeed;
             transform.SetParent(null, true);
             if (body) body.isKinematic = true;

@@ -34,7 +34,7 @@ namespace TinyGiantProblems
         void OnBegin()
         {
             for (int i = DebrisPickup.All.Count - 1; i >= 0; i--)
-                if (DebrisPickup.All[i]) Destroy(DebrisPickup.All[i].gameObject);
+                if (DebrisPickup.All[i] && !DebrisPickup.All[i].IsStuck) Destroy(DebrisPickup.All[i].gameObject);   // MessField owns the junk stuck in the coat
             nextShed = Random.Range(18f, 30f);
             PlaceLostDrone();
             // A little salvage already waiting below, so the yard has a reason to exist from minute one.

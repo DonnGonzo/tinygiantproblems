@@ -530,6 +530,11 @@ namespace TinyGiantProblems
             // Wardrobe: change your technician's colours.
             var wardrobe = Station<Wardrobe>("Guild Wardrobe", new Vector3(-5f, 0, -4.8f), Vector3.forward, 2.6f);
             WorldStations.MakeSign(wardrobe.transform, "WARDROBE", new Vector3(0, 3.35f, -.5f), UIKit.Cream, .4f);
+
+            // Curio cabinet against the back of the right wall: every find from the coat, on show.
+            var curio = Station<CurioCabinet>("Curio Cabinet", new Vector3(HalfX - Wall - .64f, 0, -5.3f), Vector3.left, 2.8f);
+            curio.Build();
+            WorldStations.MakeSign(curio.transform, "CURIOSITIES", new Vector3(0, 3.95f, .1f), UIKit.Gold, .36f);
             return true;
         }
 
@@ -745,5 +750,74 @@ namespace TinyGiantProblems
     {
         public override string Prompt => "<color=#FFBC4A>" + GameInput.Display(GameInput.Interact) + "</color>  Wardrobe: change your technician's colours";
         public override void Interact() { var ed = GuildMemberEditor.Instance; if (ed) ed.Open(); }
+    }
+
+    // The Guild's curio cabinet: shows every piece of junk found in Mossback's coat.
+    public sealed class CurioCabinet : Station
+    {
+        // Matches Tools/blender/junk.py (cabinet faces its own -z; cubbies 6 x 4).
+        const int Cols = 6, Rows = 4;
+        const float PitchX = .66f, RowY0 = .32f, PitchY = .7f, Depth = .62f;
+        Transform shelf;
+        readonly Dictionary<ItemId, GameObject> shown = new Dictionary<ItemId, GameObject>();
+        int lastCount = -1;
+
+        public override string Prompt
+        {
+            get
+            {
+                var e = GuildEconomy.Instance;
+                int n = e ? e.Found.Count : 0;
+                return $"<color=#FFBC4A>{GameInput.Display(GameInput.Interact)}</color>  Curio cabinet: browse your finds ({n}/{JunkCatalog.All.Count})";
+            }
+        }
+
+        public override void Interact() { var book = CollectorBookUI.Instance; if (book) book.Open(); }
+
+        public void Build()
+        {
+            shelf = new GameObject("Cabinet").transform;
+            shelf.SetParent(transform, false);
+            // The model's front faces -z; the station looks into the hall along +z.
+            shelf.localRotation = Quaternion.Euler(0, 180, 0);
+            var model = Resources.Load<GameObject>("JunkArt/CurioCabinet");
+            if (model)
+            {
+                foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var go = new GameObject(mf.name);
+                    go.transform.SetParent(shelf, false);
+                    go.transform.localPosition = model.transform.InverseTransformPoint(mf.transform.position);
+                    go.transform.localRotation = Quaternion.Inverse(model.transform.rotation) * mf.transform.rotation;
+                    go.transform.localScale = mf.transform.lossyScale;
+                    go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                    go.AddComponent<MeshRenderer>().sharedMaterial = GameArt.ColoredByName(mf.name);
+                }
+            }
+            else GameArt.Shape("Cabinet", PrimitiveType.Cube, shelf, new Vector3(0, 1.65f, Depth / 2), new Vector3(4.2f, 3.3f, Depth), new Color(.45f, .28f, .15f));
+            var block = new GameObject("Cabinet collider").AddComponent<BoxCollider>();
+            block.transform.SetParent(shelf, false);
+            block.center = new Vector3(0, 1.7f, Depth / 2 - .15f); block.size = new Vector3(4.4f, 3.4f, Depth + .3f);
+        }
+
+        void Update()
+        {
+            var e = GuildEconomy.Instance;
+            if (!e || !shelf || e.Found.Count == lastCount) return;
+            lastCount = e.Found.Count;
+            var ids = JunkCatalog.All;
+            for (int i = 0; i < ids.Count && i < Cols * Rows; i++)
+            {
+                if (!e.Found.Contains(ids[i]) || shown.ContainsKey(ids[i])) continue;
+                int col = i % Cols, row = Rows - 1 - i / Cols;
+                var spot = new GameObject(ids[i] + " on show").transform;
+                spot.SetParent(shelf, false);
+                spot.localPosition = new Vector3(-PitchX * Cols / 2 + (col + .5f) * PitchX, RowY0 + row * PitchY, -.15f);
+                spot.localRotation = Quaternion.Euler(0, (col - 2.5f) * 7, 0);
+                var def = ItemCatalog.Get(ids[i]);
+                GameArt.ItemVisual(def, spot, .5f);
+                shown[ids[i]] = spot.gameObject;
+            }
+        }
     }
 }

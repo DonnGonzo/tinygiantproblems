@@ -24,6 +24,7 @@ namespace TinyGiantProblems
         public static InputAction Drop => Get("Drop");
         public static InputAction PickUp => Get("PickUp");
         public static InputAction Backpack => Get("Backpack");
+        public static InputAction Collection => Get("Collection");
         public static InputAction HotbarNext => Get("HotbarNext");
         public static InputAction HotbarPrev => Get("HotbarPrev");
         public static InputAction HotbarScroll => Get("HotbarScroll");

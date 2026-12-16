@@ -202,12 +202,14 @@ namespace TinyGiantProblems
     public sealed class MessField : MonoBehaviour
     {
         public static MessField Instance { get; private set; }
-        public int grimeCount = 14, burrCount = 10, miteCount = 8, hiddenFinds = 3;
+        public int grimeCount = 14, burrCount = 10, miteCount = 8, hiddenFinds = 3, stuckJunk = 3;
         public float reach = 4.2f;
         public readonly List<MessSpot> spots = new List<MessSpot>();
         public MessSpot Current { get; private set; }
         public MessSpot Aimed { get; private set; }
         public int Total { get; private set; }
+        public int StuckPlaced { get; private set; }
+        readonly List<DebrisPickup> stuckPickups = new List<DebrisPickup>();
         public int ClearedCount { get; private set; }
         public float Cleanliness => Total == 0 ? 1 : ClearedCount / (float)Total;
 
@@ -280,15 +282,47 @@ namespace TinyGiantProblems
             Spawn(MessKind.Grime, Mathf.RoundToInt(grimeCount * density), rng);
             Spawn(MessKind.Burr, Mathf.RoundToInt(burrCount * density), rng);
             Spawn(MessKind.Mite, Mathf.RoundToInt(miteCount * density), rng);
-            // Some grime hides a collectable find that only shows once scrubbed away.
-            var grime = spots.FindAll(s => s.kind == MessKind.Grime);
-            for (int i = 0; i < hiddenFinds && grime.Count > 0; i++)
+            // Some grime and burrs hide junk the meadow lost in the coat; it pops out once cleaned.
+            var economy = GuildEconomy.Instance;
+            var found = economy ? economy.Found : null;
+            var hiding = spots.FindAll(s => s.kind != MessKind.Mite);
+            for (int i = 0; i < hiddenFinds + 2 && hiding.Count > 0; i++)
             {
-                var g = grime[rng.Next(grime.Count)]; grime.Remove(g);
-                g.hiddenFind = i == 0 ? ItemId.GuildBadge : ItemId.ShinyPebble;
+                var g = hiding[rng.Next(hiding.Count)]; hiding.Remove(g);
+                g.hiddenFind = i == 0 && rng.NextDouble() < .35 ? ItemId.GuildBadge : JunkCatalog.Roll(rng, found);
                 g.AddGlint();
             }
+            // A few bits of junk stick right out of the fur, waiting to be pulled free.
+            StuckPlaced = 0;
+            foreach (var old in stuckPickups) if (old) Destroy(old.gameObject);
+            stuckPickups.Clear();
+            for (int i = 0, tries = 0; i < stuckJunk && tries < 300; tries++)
+            {
+                var local = new Vector3((rng.NextDouble() < .5 ? -1 : 1) * Range(rng, .6f, 5.2f), 0, Range(rng, -8f, 10f));
+                bool near = false;
+                foreach (var sp in spots)
+                {
+                    var o = frame.transform.InverseTransformPoint(sp.transform.position);
+                    if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(local.x, local.z)) < .8f) near = true;
+                }
+                if (near || !Surface(local, true, out var hit)) continue;
+                // Up at the top of the leaves, where it pokes out of the coat and can be spotted.
+                var junk = DebrisPickup.Place(JunkCatalog.Roll(rng, found), hit.point + hit.normal * 1.1f, frame.transform);
+                if (!junk) continue;
+                junk.StickInFur(hit.normal, Range(rng, -25, 25));
+                if (skeleton) SkinPin.Pin(junk.transform, skeleton, hit);
+                StuckPlaced++; stuckPickups.Add(junk);
+                i++;
+            }
             Total = spots.Count;
+        }
+
+        void PopFind(MessSpot s, Vector3 pos)
+        {
+            if (s.hiddenFind == ItemId.None) return;
+            DebrisPickup.Spawn(s.hiddenFind, pos, Vector3.up * 4 + Random.insideUnitSphere);
+            var d = ItemCatalog.Get(s.hiddenFind);
+            game.Caption = d != null && d.IsJunk ? "Something was hiding in there. Grab it!" : "Something glints where the grime was. Grab it!";
         }
 
         float Range(System.Random r, float a, float b) => a + (float)r.NextDouble() * (b - a);
@@ -501,14 +535,11 @@ namespace TinyGiantProblems
                 case MessKind.Grime:
                     DebrisPickup.Spawn(ItemId.MossClump, pos, fling + Random.insideUnitSphere * 1.5f);
                     if (Random.value < .4f) DebrisPickup.Spawn(ItemId.MossClump, pos, fling + Random.insideUnitSphere * 2f);
-                    if (s.hiddenFind != ItemId.None)
-                    {
-                        DebrisPickup.Spawn(s.hiddenFind, pos, Vector3.up * 4 + Random.insideUnitSphere);
-                        game.Caption = "Something glints where the grime was. Grab it!";
-                    }
+                    PopFind(s, pos);
                     break;
                 case MessKind.Burr:
                     DebrisPickup.Spawn(ItemId.Burr, pos, fling + Random.insideUnitSphere * 1.5f);
+                    PopFind(s, pos);
                     break;
                 case MessKind.Mite:
                     if (!economy || economy.Collect(ItemId.PestJar, 1) > 0) DebrisPickup.Spawn(ItemId.PestJar, pos, fling);

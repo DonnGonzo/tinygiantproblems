@@ -38,6 +38,7 @@ namespace TinyGiantProblems
             var ui = new GameObject("Guild UI");
             ui.AddComponent<HotbarUI>();
             ui.AddComponent<GuildShopUI>();
+            ui.AddComponent<CollectorBookUI>();
             ui.AddComponent<GuildMemberEditor>();
             ui.AddComponent<MenuUI>();
             WorldStations.Build(game);

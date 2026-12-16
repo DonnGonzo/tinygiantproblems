@@ -18,6 +18,9 @@ namespace TinyGiantProblems
         public Inventory Inventory = new Inventory();
         public float CleanSpeed => Owns(ItemId.TurboBristles) ? 1.5f : 1f;
         public event Action<string, int> Toast;
+        // Junk ever found, for the collector's book and the Guild House cabinet.
+        public readonly HashSet<ItemId> Found = new HashSet<ItemId>();
+        public event Action<ItemDef, bool> JunkFound;      // item, first time
 
         Expedition game;
         ExpeditionPhase lastPhase;
@@ -26,7 +29,7 @@ namespace TinyGiantProblems
         float saveTimer;
         const string SaveKey = "TGP.Save.v1";
 
-        [Serializable] sealed class SaveData { public int coins; public int[] owned; public Inventory inventory; }
+        [Serializable] sealed class SaveData { public int coins; public int[] owned; public Inventory inventory; public int[] found; }
 
         void Awake()
         {
@@ -148,10 +151,16 @@ namespace TinyGiantProblems
             {
                 var d = ItemCatalog.Get(id);
                 Report(TaskKind.CollectDebris, count - left);
-                if (id == ItemId.ShinyPebble || id == ItemId.GuildBadge) Report(TaskKind.FindTrinket);
+                if (id == ItemId.ShinyPebble || id == ItemId.GuildBadge || (d != null && d.IsJunk)) Report(TaskKind.FindTrinket);
+                if (d != null && d.IsJunk)
+                {
+                    bool first = Found.Add(id);
+                    if (first) dirty = true;
+                    JunkFound?.Invoke(d, first);
+                }
                 if (id == ItemId.LostDrone) Toast?.Invoke("Found the lost survey drone! Sell it at the yard.", 0);
                 ProceduralSfx.Play(ProceduralSfx.Pickup, .6f);
-                if (d != null && (d.sellValue >= 30)) Toast?.Invoke("Found " + d.name, 0);
+                if (d != null && d.sellValue >= 30 && !d.IsJunk) Toast?.Invoke("Found " + d.name, 0);
             }
             return left;
         }
@@ -175,7 +184,7 @@ namespace TinyGiantProblems
 
         public void Save()
         {
-            var data = new SaveData { coins = Coins, owned = Owned.Select(o => (int)o).ToArray(), inventory = Inventory };
+            var data = new SaveData { coins = Coins, owned = Owned.Select(o => (int)o).ToArray(), inventory = Inventory, found = Found.Select(o => (int)o).ToArray() };
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(data));
             PlayerPrefs.Save();
             dirty = false;
@@ -183,7 +192,7 @@ namespace TinyGiantProblems
 
         void Load()
         {
-            Owned.Clear(); Coins = 0; Inventory = new Inventory();
+            Owned.Clear(); Found.Clear(); Coins = 0; Inventory = new Inventory();
             var json = PlayerPrefs.GetString(SaveKey, "");
             if (!string.IsNullOrEmpty(json))
             {
@@ -195,6 +204,7 @@ namespace TinyGiantProblems
                         Coins = Mathf.Max(0, data.coins);
                         if (data.owned != null) foreach (var o in data.owned) if (ItemCatalog.Get((ItemId)o) != null) Owned.Add((ItemId)o);
                         if (data.inventory != null) Inventory = data.inventory;
+                        if (data.found != null) foreach (var o in data.found) { var d = ItemCatalog.Get((ItemId)o); if (d != null && d.IsJunk) Found.Add((ItemId)o); }
                     }
                 }
                 catch (Exception e) { Debug.LogWarning("Guild save could not be read, starting fresh: " + e.Message); }

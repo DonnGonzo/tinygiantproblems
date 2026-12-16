@@ -9,7 +9,7 @@ namespace TinyGiantProblems.Editor
     sealed class BlenderModelImport : AssetPostprocessor
     {
         static bool Ours(string path) =>
-            path.Contains("/Resources/MossbackArt/") || path.Contains("/Resources/GuildHouseArt/");
+            path.Contains("/Resources/MossbackArt/") || path.Contains("/Resources/GuildHouseArt/") || path.Contains("/Resources/JunkArt/");
 
         void OnPreprocessModel()
         {
@@ -204,6 +204,45 @@ namespace TinyGiantProblems.Editor
             }
             var motor = Object.FindFirstObjectByType<TinyGiantProblems.TechnicianMotor>();
             return $"spots {n}, pinned {pinned}, mean gap {(pinned > 0 ? sum / pinned : 0):F2}, worst {worst:F2} (world units); pace {rig.creature.Pace:F2}";
+        }
+    
+        // Checks every junk item has a model and renders an icon sheet to TestResults/junk-icons.png.
+        public static string JunkReport()
+        {
+            var missing = new System.Collections.Generic.List<string>();
+            var ids = TinyGiantProblems.JunkCatalog.All;
+            var sheet = new Texture2D(6 * 128, 4 * 128, TextureFormat.RGBA32, false);
+            var clear = new Color32[sheet.width * sheet.height]; for (int i = 0; i < clear.Length; i++) clear[i] = new Color32(40, 60, 55, 255);
+            sheet.SetPixels32(clear);
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var def = TinyGiantProblems.ItemCatalog.Get(ids[i]);
+                var holder = new GameObject("probe");
+                var m = TinyGiantProblems.JunkArt.Build(def, holder.transform, 1);
+                if (!m) missing.Add(def.name);
+                Object.DestroyImmediate(holder);
+                var tex = TinyGiantProblems.ItemIcons.Render(def, 128);
+                if (!tex) continue;
+                var px = tex.GetPixels();
+                for (int k = 0; k < px.Length; k++) if (px[k].a < .5f) px[k] = new Color(.16f, .24f, .22f, 1);
+                sheet.SetPixels((i % 6) * 128, (3 - i / 6) * 128, 128, 128, px);
+                Object.DestroyImmediate(tex);
+            }
+            sheet.Apply();
+            System.IO.Directory.CreateDirectory("TestResults");
+            System.IO.File.WriteAllBytes("TestResults/junk-icons.png", sheet.EncodeToPNG());
+            return $"junk {ids.Count}, missing models: {(missing.Count == 0 ? "none" : string.Join(", ", missing))}";
+        }
+    
+        public static string CabinetReport()
+        {
+            var c = Object.FindFirstObjectByType<TinyGiantProblems.CurioCabinet>();
+            var r = TinyGiantProblems.GuildHall.Root;
+            if (!c || !r) return "no cabinet";
+            var rs = c.GetComponentsInChildren<Renderer>();
+            var b = rs[0].bounds; foreach (var x in rs) b.Encapsulate(x.bounds);
+            var shelfPart = System.Array.Find(rs, x => x.name.Contains("PlankLight"));
+            return $"renderers {rs.Length} center {r.InverseTransformPoint(b.center)} size {b.size} fwd {r.InverseTransformDirection(c.transform.forward)} shelf {(shelfPart ? r.InverseTransformPoint(shelfPart.bounds.center).ToString() : "none")}";
         }
     }
 }

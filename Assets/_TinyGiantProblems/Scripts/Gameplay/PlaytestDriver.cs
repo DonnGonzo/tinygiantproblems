@@ -41,6 +41,34 @@ namespace TinyGiantProblems
             Capture("02-harness-start");
             OverviewShot("03-mossback-back-overview");
 
+            // Junk in the fur: some sticks out of the coat, more hides under mess.
+            DebrisPickup stuckJunk = null; int stuckCount = 0;
+            foreach (var d in DebrisPickup.All)
+            {
+                var def = d ? ItemCatalog.Get(d.item) : null;
+                if (def == null || !def.IsJunk || !d.GetComponent<SkinPin>()) continue;
+                stuckCount++;
+                if (!stuckJunk || (d.transform.position - p.transform.position).sqrMagnitude < (stuckJunk.transform.position - p.transform.position).sqrMagnitude) stuckJunk = d;
+            }
+            int buried = mess.spots.FindAll(sp => sp && ItemCatalog.Get(sp.hiddenFind) is ItemDef hd && hd.IsJunk).Count;
+            Check(stuckCount >= 2 && buried >= 3, $"Junk in the fur: {stuckCount} sticking out of the coat (placed {mess.StuckPlaced}), {buried} hidden under mess");
+            if (stuckJunk)
+            {
+                var at = stuckJunk.transform.position; var up = g.creature.transform.up;
+                var side = Vector3.ProjectOnPlane(p.transform.position - at, up).normalized;
+                Render("12a-junk-in-fur", at + up * 4.5f + side * 5.5f, at);
+                stuckJunk.Attract(p.transform, 8);
+                float until = Time.time + 3;
+                while (stuckJunk && Time.time < until) yield return null;
+                yield return new WaitForSeconds(.4f);
+                Check(econ.Found.Count >= 1, $"Pulling junk out of the fur records it in the collector's book ({econ.Found.Count})");
+                Capture("12b-new-find");
+                foreach (var id in JunkCatalog.All) if (econ.Found.Count < 9) econ.Found.Add(id);
+                CollectorBookUI.Instance.Open(); yield return null;
+                Capture("12c-collector-book");
+                CollectorBookUI.Instance.Close();
+            }
+
             // Scrub a grime patch with the brush.
             var grime = Closest(mess, MessKind.Grime, p.transform.position);
             Check(grime, "A grime patch exists");
@@ -353,6 +381,15 @@ namespace TinyGiantProblems
             Check(Station.Nearest(r.TransformPoint(new Vector3(-7.3f, .5f, 0))) is ToolLocker, "Tool Locker is reachable");
             Check(Station.Nearest(r.TransformPoint(new Vector3(7.3f, .5f, 0))) is SellStation, "Sell counter is reachable");
             Check(Station.Nearest(r.TransformPoint(new Vector3(-5f, .5f, -3.6f))) is Wardrobe, "Wardrobe is reachable");
+            Check(Station.Nearest(r.TransformPoint(new Vector3(8.2f, .5f, -5.3f))) is CurioCabinet, "Curio cabinet is reachable");
+            foreach (var id in JunkCatalog.All) if (econ.Found.Count < 14) econ.Found.Add(id);
+            yield return new WaitForSeconds(.3f);
+            var cabinet = FindFirstObjectByType<CurioCabinet>();
+            if (cabinet)
+            {
+                var ct = cabinet.transform;
+                Render("hall-00-curio-cabinet", ct.position + ct.forward * 4.6f + ct.right * 1.2f + Vector3.up * 2.1f, ct.position + Vector3.up * 1.7f);
+            }
 
             // Stairs up to the right gallery.
             Put(p, r, new Vector3(1.9f, .2f, 6.5f), r.right);

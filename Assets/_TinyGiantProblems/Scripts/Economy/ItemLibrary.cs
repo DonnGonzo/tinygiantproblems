@@ -73,6 +73,20 @@ namespace TinyGiantProblems
             return fallbackBase;
         }
 
+        // Blender parts are named ...__<RRGGBB>_<smoothness %>_<emission x10>.
+        public static Material ColoredByName(string name)
+        {
+            var parts = name.Split(new[] { "__" }, System.StringSplitOptions.None);
+            var code = parts[parts.Length - 1].Split('_');
+            Color color = Color.magenta; float smooth = .2f, emission = 0;
+            if (code.Length >= 3 && ColorUtility.TryParseHtmlString("#" + code[0], out color))
+            {
+                float.TryParse(code[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out smooth); smooth /= 100;
+                float.TryParse(code[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out emission); emission /= 10;
+            }
+            return Colored(color, smooth, emission);
+        }
+
         public static GameObject Shape(string name, PrimitiveType type, Transform parent, Vector3 localPos, Vector3 localScale, Color color, float smoothness = .25f, float emission = 0)
         {
             var go = GameObject.CreatePrimitive(type);
@@ -104,6 +118,7 @@ namespace TinyGiantProblems
         // Visual for an item: imported model when available, else a readable stand-in.
         public static GameObject ItemVisual(ItemDef def, Transform parent, float worldSize)
         {
+            if (def.IsJunk) { var junk = JunkArt.Build(def, parent, worldSize); if (junk) return junk; }
             var go = Model(def.model, parent, worldSize);
             if (go) return go;
             var root = new GameObject(def.name);

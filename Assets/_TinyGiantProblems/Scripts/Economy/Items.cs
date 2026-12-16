@@ -14,7 +14,13 @@ namespace TinyGiantProblems
         BigSack = 30, TurboBristles = 31,
         // Debris and finds (stackable, sold at the salvage station)
         MossClump = 50, Burr = 51, Twig = 52, PestJar = 53, ShinyPebble = 54, GuildBadge = 55, LostDrone = 56,
+        // Junk in the fur: silly finds for the collector's book (JunkCatalog)
+        LoneSock = 60, RubberDuck = 61, BentSpoon = 62, HalfSandwich = 63, HikerBoot = 64, TangledKite = 65, ToyBoat = 66, ChippedTeacup = 67,
+        CamperTent = 68, MessageBottle = 69, GardenGnome = 70, BrassTrumpet = 71, InsideOutUmbrella = 72, BirthdayCake = 73, Fishbowl = 74, AlarmClock = 75,
+        TinyCrown = 76, Telescope = 77, TreasureMap = 78, SnowGlobe = 79, GoldenToothbrush = 80, Trophy = 81, SpeckledEgg = 82, OilLamp = 83,
     }
+
+    public enum Rarity { Common, Uncommon, Rare, Legendary }
 
     public enum ItemKind { Tool, Upgrade, Debris }
 
@@ -33,6 +39,10 @@ namespace TinyGiantProblems
         public string model;
         // World size, in metres, of a dropped or held copy.
         public float size = .5f;
+        // Junk: model key in Resources/JunkArt/Junk.fbx and how rare the find is.
+        public string junk;
+        public Rarity rarity;
+        public bool IsJunk => junk != null;
         public bool IsTool => kind == ItemKind.Tool;
         public bool IsDebris => kind == ItemKind.Debris;
     }
@@ -69,6 +79,7 @@ namespace TinyGiantProblems
             Debris(ItemId.ShinyPebble, "Shiny Pebble", "PB", "Found under the grime. Collectors love these.", 30, new Color(.75f, .85f, .95f), "rocks/small-rock", .35f);
             Debris(ItemId.GuildBadge, "Lost Guild Badge", "GB", "Some technician will be very relieved.", 45, new Color(1f, .78f, .25f), "", .3f);
             Debris(ItemId.LostDrone, "Lost Survey Drone", "SD", "Guild property, last seen under the jaw.", 60, new Color(.6f, .7f, .78f), "survey-drone/survey-drone", .7f);
+            JunkCatalog.Register(Junk);
         }
 
         static void Tool(ItemId id, string name, string glyph, string blurb, CareTool care, int price, bool starter, Color color, string model)
@@ -89,6 +100,11 @@ namespace TinyGiantProblems
         static void Debris(ItemId id, string name, string glyph, string blurb, int value, Color color, string model, float size)
         {
             defs[id] = new ItemDef { id = id, kind = ItemKind.Debris, name = name, glyph = glyph, blurb = blurb, sellValue = value, color = color, model = model, size = size, maxStack = 16 };
+        }
+
+        static void Junk(ItemId id, string key, string name, string blurb, Rarity rarity, int value, Color color, float size)
+        {
+            defs[id] = new ItemDef { id = id, kind = ItemKind.Debris, name = name, glyph = name.Substring(0, 2).ToUpper(), blurb = blurb, sellValue = value, color = color, size = size, maxStack = 16, junk = key, rarity = rarity };
         }
 
         public static ItemDef Get(ItemId id) => defs.TryGetValue(id, out var d) ? d : null;

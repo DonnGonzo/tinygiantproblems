@@ -105,6 +105,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Collection",
+                    "type": "Button",
+                    "id": "12893ca4-48ac-465e-b49d-e647a105b42e",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "HotbarNext",
                     "type": "Button",
                     "id": "c43ad1c0-9e3f-4c9f-8346-98c2db59d4a3",
@@ -731,6 +740,17 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "Pause",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "98a2709e-a317-40d1-810b-25a85396eae4",
+                    "path": "<Keyboard>/j",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Collection",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

@@ -12,7 +12,7 @@ namespace TinyGiantProblems
         const int Layer = 31;
         static readonly Dictionary<ItemId, Sprite> cache = new Dictionary<ItemId, Sprite>();
 
-        public static bool HasPicture(ItemDef def) => def != null && (!string.IsNullOrEmpty(def.model) || def.id == ItemId.GuildBadge);
+        public static bool HasPicture(ItemDef def) => def != null && (!string.IsNullOrEmpty(def.model) || def.id == ItemId.GuildBadge || def.IsJunk);
 
         public static Sprite Get(ItemDef def)
         {
@@ -94,6 +94,7 @@ namespace TinyGiantProblems
             }
         }
 
-        static void Kill(Object o) { if (!o) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
+        // Hidden at once: Destroy waits for the end of the frame, and several icons can render in one frame.
+        static void Kill(Object o) { if (!o) return; if (o is GameObject go) go.SetActive(false); if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
     }
 }

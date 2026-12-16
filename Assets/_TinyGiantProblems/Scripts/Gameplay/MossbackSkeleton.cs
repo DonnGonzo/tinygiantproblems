@@ -38,6 +38,8 @@ namespace TinyGiantProblems
         }
         void OnDestroy() { if (meadow) Destroy(meadow); }
         public float AnimationTime => creature.clock*animationSpeed;
+        // A big happy smile, as after finished care (used when silly junk is pulled out).
+        public void Delight() { if (creature) thanksAt = creature.clock; }
 
         void OnEnable()
         {
