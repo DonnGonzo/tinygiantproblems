@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -83,7 +83,10 @@ namespace TinyGiantProblems.Editor
                 EditorUtility.SetDirty(m);
             }
             Set(skin, Tex("MossbackV2_Color"), Tex("MossbackV2_Normal"), .22f);
-            Set(Make("MossbackFur"), Tex("MossbackV2_Fur"), null, .18f);
+            var fur = Make("MossbackFur");
+            var furShader = Shader.Find("TinyGiant/Moss Fur");
+            if (furShader && fur.shader != furShader) fur.shader = furShader;
+            Set(fur, Tex("MossbackV2_Fur"), null, .18f);
             Set(Make("MossbackEyes"), Tex("MossbackV2_Eye"), null, .9f);
             AssetDatabase.SaveAssets();
             return "materials ready";
@@ -181,6 +184,26 @@ namespace TinyGiantProblems.Editor
             }
             Object.Destroy(tex); cam.targetTexture = null; Object.Destroy(rt); Object.Destroy(go);
             return "shots in " + dir;
+        }
+    
+        // Play mode only: how far pinned mess sits from the live coat surface.
+        public static string PinReport()
+        {
+            if (!Application.isPlaying) { EditorApplication.isPlaying = true; return "entering play, invoke again"; }
+            var rig = Object.FindFirstObjectByType<TinyGiantProblems.MossbackSkeleton>();
+            if (!rig) return "no rig";
+            rig.RefreshCollision(); Physics.SyncTransforms();
+            int n = 0, pinned = 0; float worst = 0, sum = 0;
+            foreach (var spot in Object.FindObjectsByType<TinyGiantProblems.MessSpot>(FindObjectsSortMode.None))
+            {
+                n++;
+                if (!spot.GetComponent<TinyGiantProblems.SkinPin>()) continue;
+                pinned++;
+                var up = spot.transform.up; if (!rig.bodyCollider.Raycast(new Ray(spot.transform.position + up * 4, -up), out var h, 12)) { worst = 99; continue; } float d = Mathf.Abs(h.distance - 4);
+                worst = Mathf.Max(worst, d); sum += d;
+            }
+            var motor = Object.FindFirstObjectByType<TinyGiantProblems.TechnicianMotor>();
+            return $"spots {n}, pinned {pinned}, mean gap {(pinned > 0 ? sum / pinned : 0):F2}, worst {worst:F2} (world units); pace {rig.creature.Pace:F2}";
         }
     }
 }

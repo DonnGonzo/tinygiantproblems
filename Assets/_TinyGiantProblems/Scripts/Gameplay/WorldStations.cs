@@ -95,6 +95,15 @@ namespace TinyGiantProblems
             StartCoroutine(Haul(g.player));
         }
 
+        // Highest point of Mossback's coat along the straight line between two points.
+        static float CoatTop(Transform frame, Vector3 a, Vector3 b)
+        {
+            float top = float.MinValue;
+            for (int i = 0; i <= 12; i++)
+                if (MossbackSurface.Surface(frame, Vector3.Lerp(a, b, i / 12f) + Vector3.up * 40, out var hit)) top = Mathf.Max(top, hit.point.y);
+            return top;
+        }
+
         IEnumerator Haul(TechnicianMotor p)
         {
             Hauling = true;
@@ -104,13 +113,21 @@ namespace TinyGiantProblems
             var from = p.transform.position; var to = p.checkpoint.position + Vector3.up * .1f;
             if (!line) { line = new GameObject("Winch line").AddComponent<LineRenderer>(); line.startWidth = line.endWidth = .05f; line.sharedMaterial = GameArt.Colored(new Color(.3f, .22f, .14f)); }
             line.enabled = true; line.positionCount = 2;
-            float t = 0, duration = 2.6f;
+            // Up the cable first, clear of the coat, then over and gently down onto the back,
+            // so the technician never passes through Mossback's flank on the way.
+            var frame = Expedition.Instance.creature.transform;
+            float clearance = 7;
+            float t = 0, duration = 3.2f;
             while (t < 1)
             {
                 t += Time.deltaTime / duration;
-                float k = Mathf.SmoothStep(0, 1, t);
+                float k = Mathf.SmoothStep(0, 1, Mathf.Clamp01(t));
                 to = p.checkpoint.position + Vector3.up * .1f;
-                var pos = Vector3.Lerp(from, to, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 6;
+                float top = Mathf.Max(to.y, CoatTop(frame, from, to)) + clearance;
+                var lift = new Vector3(from.x, top, from.z);
+                var over = new Vector3(to.x, top, to.z);
+                float u = 1 - k;
+                var pos = u * u * u * from + 3 * u * u * k * lift + 3 * u * k * k * over + k * k * k * to;
                 p.Warp(pos);
                 line.SetPosition(0, transform.position + Vector3.up * 2.4f); line.SetPosition(1, pos + Vector3.up * 1.4f);
                 yield return null;

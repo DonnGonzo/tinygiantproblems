@@ -109,6 +109,7 @@ namespace TinyGiantProblems
 
             var body = Convert(visual, index, toRoot, rig.body.transform, "Mossback skin");
             var contact = Convert(proxy, index, toRoot, rig.physicsSkin.transform, "Mossback contact");
+            Inset(contact, CoatInset * rig.creature.transform.lossyScale.y / rig.physicsSkin.transform.lossyScale.y);
             rig.body.sharedMesh = body;
             rig.body.bones = AllJoints;
             rig.body.rootBone = AllJoints[0];
@@ -213,6 +214,19 @@ namespace TinyGiantProblems
             var best = Vector3.zero;
             foreach (var v in mesh.vertices) if (v.z > best.z) best = v;
             return best + new Vector3(0, .3f, .2f);
+        }
+
+        // The exported walk surface floats in the middle of the coat; sink it a little so
+        // boots press into the fur instead of hovering over the gaps between clumps.
+        const float CoatInset = .38f;
+        static void Inset(Mesh mesh, float distance)
+        {
+            mesh.RecalculateNormals();
+            var v = mesh.vertices; var n = mesh.normals;
+            for (int i = 0; i < v.Length; i++) v[i] -= n[i] * distance;
+            mesh.vertices = v;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
         }
 
         // Re-expresses an imported skinned mesh in the target renderer's space,

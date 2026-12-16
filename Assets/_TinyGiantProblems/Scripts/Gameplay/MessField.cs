@@ -377,7 +377,8 @@ namespace TinyGiantProblems
             var t = go.transform;
             // Mites roam the whole back, so they ride the creature frame rather than one joint or deck.
             t.SetParent(kind == MessKind.Mite ? frame.transform : Anchor(hit), true);
-            t.position = hit.point + hit.normal * .02f;
+            // Grime and burrs sit up in the coat where they can be seen, not down at the skin.
+            t.position = hit.point + hit.normal * (kind == MessKind.Mite ? .02f : .5f);
             t.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal) * Quaternion.Euler(0, Range(rng, 0, 360), 0);
             var ls = t.parent.lossyScale;
             t.localScale = new Vector3(1 / ls.x, 1 / ls.y, 1 / ls.z);
@@ -412,6 +413,14 @@ namespace TinyGiantProblems
                         }
                         break;
                     }
+            }
+            // Grime and burrs stick to the skinned coat itself so they ride every bend of the body.
+            if (kind != MessKind.Mite && skeleton && hit.collider == skeleton.bodyCollider)
+            {
+                t.SetParent(frame.transform, true);
+                var ps = frame.transform.lossyScale;
+                t.localScale = new Vector3(1 / ps.x, 1 / ps.y, 1 / ps.z);
+                SkinPin.Pin(t, skeleton, hit);
             }
             var spot = go.AddComponent<MessSpot>();
             spot.normal = hit.normal;

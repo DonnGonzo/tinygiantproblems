@@ -31,8 +31,10 @@ namespace TinyGiantProblems
             if (!game) return;
             Physics.SyncTransforms();
             MossbackSurface.Stand(creature.transform, game.player.checkpoint, new Vector2(0,-6.5f), .12f);
-            foreach (var job in game.jobs) MossbackSurface.Drop(creature.transform,job.transform,.08f);
+            foreach (var job in game.jobs) { MossbackSurface.Drop(creature.transform,job.transform,.08f); SkinPin.PinBelow(job.transform,this); }
             MossbackSurface.Drop(creature.transform,game.extraction,.08f);
+            SkinPin.PinBelow(game.extraction,this);
+            SkinPin.PinBelow(game.player.checkpoint,this);
         }
         void OnDestroy() { if (meadow) Destroy(meadow); }
         public float AnimationTime => creature.clock*animationSpeed;

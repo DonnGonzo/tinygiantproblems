@@ -37,8 +37,14 @@ namespace TinyGiantProblems
         static Vector3 RestTip(in MossbackWalker.FurJoint f) =>
             f.joint.position + f.joint.parent.rotation * f.restDirection * f.length;
 
+        static readonly int FocusId = Shader.PropertyToID("_TGFocus");
         void LateUpdate()
         {
+            // The coat shader dissolves clumps between the camera and the technician.
+            var game = Expedition.Instance;
+            Shader.SetGlobalVector(FocusId, game && game.player
+                ? (Vector4)(game.player.transform.position + Vector3.up * .9f) + new Vector4(0, 0, 0, 1.6f)
+                : Vector4.zero);
             if (!walker || walker.FurJoints.Length == 0) return;
             var fur = walker.FurJoints;
             if (tip == null || tip.Length != fur.Length) Snap();
