@@ -32,6 +32,8 @@ namespace TinyGiantProblems
         ToolAbilities abilities;
         TechnicianToolVisuals tools;
 
+        void Awake() => GuildModels.Dress(body);
+
         void Start()
         {
             if (!motor) motor = GetComponentInParent<TechnicianMotor>();
@@ -41,6 +43,7 @@ namespace TinyGiantProblems
             TechnicianLook.Apply(body);
             TechnicianLook.Changed += ApplyLook;
         }
+        void OnDisable() { if (body) body.forceRenderingOff = false; }
         void OnDestroy() { TechnicianLook.Changed -= ApplyLook; }
         void ApplyLook() { if (body) TechnicianLook.Apply(body); }
         float baseScale = 1;
@@ -51,6 +54,12 @@ namespace TinyGiantProblems
         void LateUpdate()
         {
             if (!motor || bones == null || bones.Length < (int)Bone.Count) return;
+            // A wall can push the orbit camera inside the oversized hood.
+            if (body && motor.orbitCamera && Expedition.Instance && Expedition.Instance.player == motor)
+            {
+                float clearance = Vector3.Distance(motor.orbitCamera.transform.position, bones[(int)Bone.Head].position);
+                body.forceRenderingOff = clearance < (body.forceRenderingOff ? 1.45f : 1.2f);
+            }
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             if (!tools) tools = motor.GetComponentInChildren<TechnicianToolVisuals>();
 
@@ -170,7 +179,10 @@ namespace TinyGiantProblems
             if (holdTool > .001f)
             {
                 float h = holdTool * (1 - climb) * (1 - hurt);
-                e[(int)Bone.UpperArmR].x += -28 * h; e[(int)Bone.ForeArmR].x += -55 * h; e[(int)Bone.UpperArmR].z += 6 * h;
+                // Each tool sets its own carry pose and use motion (shoulder, elbow),
+                // so the glove stays on the handle instead of the tool drifting off.
+                var arm = tools ? tools.ArmPose : new Vector2(-28, -55);
+                e[(int)Bone.UpperArmR].x += arm.x * h; e[(int)Bone.ForeArmR].x += arm.y * h; e[(int)Bone.UpperArmR].z += 6 * h;
                 e[(int)Bone.HandR].x += 10 * h;
             }
             // Sting jolt: rigid arms out, shivering.

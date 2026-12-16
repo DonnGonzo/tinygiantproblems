@@ -26,7 +26,7 @@ namespace TinyGiantProblems
             Status = "Running";
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(Folder);
-            var savedProgress = PlayerPrefs.GetString("TGP.Save.v1", null);
+
             yield return new WaitForSeconds(1.5f);
             var g = Expedition.Instance; var p = g.player;
             var econ = GuildEconomy.Instance; var mess = MessField.Instance;
@@ -47,16 +47,57 @@ namespace TinyGiantProblems
             if (grime)
             {
                 Select(econ, ItemId.Brush);
-                yield return StandAt(p, grime.transform.position);
-                Capture("04-grime-closeup");
-                p.UseOverride = true;
-                yield return new WaitForSeconds(1.0f);
-                Capture("05-brush-scrubbing");
-                yield return new WaitForSeconds(1.5f);
-                p.UseOverride = false;
-                Check(grime == null || grime.Cleared, "Brushing clears grime");
+                // Search for a walkable stance beside the patch. Its own normal
+                // can be flat even when the next metre is a steep drop.
+                foreach (var patch in mess.spots)
+                {
+                    if (!patch || patch.kind != MessKind.Grime || patch.normal.y < .8f) continue;
+                    var target = patch.transform.position;
+                    for (int angle = 0; angle < 360; angle += 45)
+                    {
+                        var offset = Quaternion.Euler(0, angle, 0) * Vector3.forward * 1.3f;
+                        if (!MossbackSurface.Surface(g.creature.transform, target + offset, out var hit)
+                            || hit.normal.y < .92f || Mathf.Abs(hit.point.y - target.y) > .6f) continue;
+                        p.Warp(hit.point + Vector3.up * .15f);
+                        Face(p, -offset);
+                        p.pitch = 38;
+                        yield return new WaitForSeconds(.35f);
+                        if (!p.grounded || Vector3.Distance(p.transform.position, target) > 2.4f) continue;
+                        Capture("04-grime-closeup");
+                        p.UseOverride = true;
+                        yield return new WaitForSeconds(1);
+                        Capture("05-brush-scrubbing");
+                        yield return new WaitForSeconds(1);
+                        p.UseOverride = false;
+                        break;
+                    }
+                    if (mess.ClearedCount > 0) break;
+                }
+                Check(mess.ClearedCount > 0, "Brushing clears grime");
                 Check(mess.ClearedCount >= 1, "Cleared count advances");
-                yield return new WaitForSeconds(1.5f);
+                // Chasing a clump in midair can send the test motor over a cliff.
+                // Approach its landing point after physics settles.
+                float deadline = Time.time + 9;
+                bool approached = false;
+                while (Time.time < deadline && econ.Inventory.Count(ItemId.MossClump) == 0)
+                {
+                    foreach (var drop in DebrisPickup.All)
+                        if (drop && drop.item == ItemId.MossClump && drop.Settled && !drop.Collecting)
+                        {
+                            if (!approached)
+                            {
+                                p.Warp(drop.transform.position + Vector3.up * .3f - Vector3.forward * 1.65f);
+                                approached = true;
+                            }
+                            var delta = drop.transform.position - p.transform.position;
+                            delta.y = 0;
+                            if (delta.magnitude > .3f) Face(p, delta);
+                            p.MoveOverride = delta.magnitude > .6f ? Vector3.forward : Vector3.zero;
+                            break;
+                        }
+                    yield return null;
+                }
+                p.MoveOverride = Vector3.zero;
                 Check(econ.Inventory.Count(ItemId.MossClump) >= 1, "Moss clump debris collected by walking over it");
             }
 
@@ -65,12 +106,35 @@ namespace TinyGiantProblems
             if (mite)
             {
                 Select(econ, ItemId.Vacuum);
-                yield return StandAt(p, mite.transform.position);
+                yield return StandAt(p, mite.transform.position, .05f);
                 p.UseOverride = true;
                 yield return new WaitForSeconds(.7f);
                 Capture("06-vacuum-suction");
-                yield return new WaitForSeconds(1.2f);
+                float end = Time.time + 15;
+                bool blockedStrike = false;
+                while (mite && !mite.Cleared && Time.time < end)
+                {
+                    p.BraceOverride = mite.State == MessSpot.MiteState.Windup;
+                    if (p.BraceOverride && p.braced) blockedStrike = true;
+                    if (mite.State == MessSpot.MiteState.Escape)
+                    {
+                        p.MoveOverride = Vector3.zero;
+                        p.UseOverride = false;
+                        while (mite && mite.State == MessSpot.MiteState.Escape && Time.time < end) yield return null;
+                        if (!mite) break;
+                        yield return StandAt(p, mite.transform.position, .05f);
+                        p.UseOverride = true;
+                    }
+                    var delta = mite.transform.position - p.transform.position;
+                    delta.y = 0;
+                    if (delta.magnitude > .3f) Face(p, delta);
+                    p.MoveOverride = delta.magnitude > 2 ? Vector3.forward : Vector3.zero;
+                    yield return null;
+                }
+                p.MoveOverride = Vector3.zero;
                 p.UseOverride = false;
+                p.BraceOverride = false;
+                Check(blockedStrike, "Braced during the roaming mite attack");
                 Check(econ.Inventory.Count(ItemId.PestJar) >= 1, "Vacuumed mite becomes a bottled Bramblemite");
             }
 
@@ -79,7 +143,7 @@ namespace TinyGiantProblems
             yield return null;
             Capture("07-backpack");
             HotbarUI.Instance.Close();
-            econ.Earn(1500, "Playtest grant");
+            foreach (var item in ItemCatalog.ShopOrder) econ.Earn(item.price, "Playtest grant");
             GuildShopUI.Instance.Open();
             yield return null; yield return null;
             Capture("08-tool-locker");
@@ -108,6 +172,9 @@ namespace TinyGiantProblems
             g.Warn();
             yield return new WaitForSeconds(4.3f);
             Check(DebrisPickup.All.Count > loose, "Shake sheds debris");
+            // Impact schedules the next random event. Keep the later care pose
+            // check independent of the randomly timed sneeze or shake.
+            g.nextReaction = 9999;
             yield return new WaitForSeconds(1.5f);
             WideShot("11-debris-on-meadow");
 
@@ -129,7 +196,7 @@ namespace TinyGiantProblems
                     p.Warp(GuildHall.DoorOutside.position + Vector3.up * .2f);
                     p.yaw = Quaternion.LookRotation(-GuildHall.Root.forward).eulerAngles.y;
                     p.MoveOverride = new Vector3(0, 0, 1);
-                    yield return new WaitForSeconds(2.2f);
+                    yield return new WaitForSeconds(3.2f);
                     p.MoveOverride = Vector3.zero;
                 }
                 Check(GuildHall.PlayerInside, "Walking through the open door takes you inside the Guild House");
@@ -147,7 +214,7 @@ namespace TinyGiantProblems
                     Check(econ.Coins > coins && econ.Inventory.Count(ItemId.Twig) == 0, "Selling converts salvage to coins");
                     Capture("16-sold");
                 }
-                p.yaw = Quaternion.LookRotation(GuildHall.Root.forward).eulerAngles.y;
+                Put(p, GuildHall.Root, new Vector3(0, .2f, 5), GuildHall.Root.forward);
                 p.MoveOverride = new Vector3(0, 0, 1);
                 yield return new WaitForSeconds(3f);
                 p.MoveOverride = Vector3.zero;
@@ -159,10 +226,93 @@ namespace TinyGiantProblems
                 Check(p.transform.position.y > g.creature.transform.position.y + 20, "Winch post hauls the technician back onto Mossback");
             }
 
+            var rig = p.model.GetComponentInChildren<TechnicianRig>();
+            p.Warp(p.checkpoint.position);
+            yield return new WaitForSeconds(.5f);
+            Face(p, g.creature.transform.forward);
+            p.MoveOverride = Vector3.forward;
+            yield return new WaitForSeconds(.5f);
+            Check(rig.walk > .25f || rig.run > .25f, "Locomotion animation blends in");
+            p.MoveOverride = Vector3.zero;
+            p.JumpOverride = true;
+            yield return new WaitForSeconds(.3f);
+            Check(rig.air > .25f, "Airborne animation blends in");
+            yield return new WaitForSeconds(1.2f);
+            Check(rig && rig.body.sharedMesh.name == "Pip" && rig.bones.Length == 17 && rig.handAnchor.childCount > 0, "Blender skin, skeleton and tool anchor");
+            Select(econ, ItemId.Claw);
+            var frame = g.creature.transform;
+            bool climbed = false;
+            for (int z = 0; z <= 12 && !climbed; z += 4)
+            {
+                var start = frame.TransformPoint(new Vector3(18, 2, z));
+                if (!Physics.Raycast(start, -frame.right, out var hit, 60, ~0, QueryTriggerInteraction.Ignore)
+                    || !hit.transform.IsChildOf(frame)) continue;
+                p.Warp(hit.point + frame.right * .65f - Vector3.up * .8f);
+                Face(p, -frame.right);
+                p.pitch = 8;
+                p.MoveOverride = Vector3.forward;
+                float y = p.transform.position.y, until = Time.time + 3;
+                var initial = rig.bones[5].localRotation;
+                while (Time.time < until)
+                {
+                    yield return null;
+                    if (p.clawing && rig.climb > .7f && p.transform.position.y > y + 1 &&
+                        Quaternion.Angle(initial, rig.bones[5].localRotation) > 20)
+                    {
+                        Capture("17-climbing");
+                        climbed = true;
+                        break;
+                    }
+                }
+                p.MoveOverride = Vector3.zero;
+            }
+            Check(climbed, "Claw ascends Mossback with animated arms");
+            p.Recover();
+            yield return new WaitForSeconds(1);
+            foreach (var job in g.jobs)
+            {
+                Select(econ, ItemCatalog.ForCareTool(job.tool));
+                yield return StandAt(p, job.transform.position);
+                p.UseOverride = true;
+                float until = Time.time + 9;
+                while (!job.state.Complete && Time.time < until)
+                {
+                    if (Vector3.Distance(p.transform.position, job.transform.position) > 3.2f)
+                    {
+                        p.UseOverride = false;
+                        yield return StandAt(p, job.transform.position);
+                        p.UseOverride = true;
+                    }
+                    yield return null;
+                }
+                p.UseOverride = false;
+                Check(job.state.Complete, $"Care {job.title} ({job.state.Progress:F2}, distance {Vector3.Distance(p.transform.position, job.transform.position):F1}, tool {p.selected})");
+            }
+            var giant = g.creature.GetComponentInChildren<MossbackSkeleton>();
+            var skin = System.Array.Find(g.creature.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.sharedMesh && r.sharedMesh.name == "Mossback skin");
+            Check(skin && skin.sharedMesh.vertexCount > 50000 && skin.bones.Length == 21,
+                "Blender Mossback skin loaded and skinned to all 21 joints");
+            var tail = giant.joints[8].localRotation;
+            float swing = 0;
+            float observeUntil = Time.time + 2.5f;
+            while (Time.time < observeUntil)
+            {
+                swing = Mathf.Max(swing, Quaternion.Angle(tail, giant.joints[8].localRotation));
+                yield return null;
+            }
+            Check(swing > 10 && giant.bodyCollider.sharedMesh, $"Post-care tail movement ({swing:F1} degrees) and animated collision");
+            yield return StandAt(p, g.extraction.position);
+            Check(g.Phase == ExpeditionPhase.Extraction && Vector3.Distance(p.transform.position,g.extraction.position)<3.5f, "Reached active extraction beacon");
+            g.Finish();
+            yield return new WaitForSeconds(.5f);
+            Check(g.Phase == ExpeditionPhase.Debrief && MissionManager.Instance.LastResult != null, "Debrief and mission result");
+            Capture("18-debrief");
+            g.Begin();
+            yield return null;
+            Check(g.Completed == 0 && g.Phase == ExpeditionPhase.Working && rig.climb < .1f, "Replay clears care and climbing");
             p.automate = false; p.UseOverride = false;
             Check(errors == 0, $"No errors or exceptions logged ({errors})");
-            if (savedProgress != null) PlayerPrefs.SetString("TGP.Save.v1", savedProgress); else PlayerPrefs.DeleteKey("TGP.Save.v1");
-            PlayerPrefs.Save();
+
             Application.logMessageReceived -= OnLog;
             File.WriteAllLines(Folder + "/report.txt", checks);
             Status = checks.Exists(c => !c.StartsWith("PASS")) ? "FAILED" : "PASSED";
@@ -179,6 +329,9 @@ namespace TinyGiantProblems
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(Folder);
             var g = Expedition.Instance; var p = g.player; var econ = GuildEconomy.Instance; var r = GuildHall.Root;
+            // Start from a fresh bag so the trinkets always have room (the capture
+            // restores the player's real progress afterwards).
+            econ.ResetProgress();
             if (!g.IsPlaying) g.Begin();
             g.nextReaction = 9999; p.automate = true;
             var savedInventory = JsonUtility.ToJson(econ.Inventory);
@@ -235,7 +388,7 @@ namespace TinyGiantProblems
             while (Time.time - walk < 4f && Local().x < GuildHall.HalfX + 1.4f) yield return null;
             p.MoveOverride = Vector3.zero; yield return new WaitForSeconds(.8f);
             Check(Local().x > GuildHall.HalfX && Mathf.Abs(Y() - 8f) < .3f, $"High beam leads out to the gable balcony ({Local()})");
-            Check(econ.Inventory.Count(ItemId.GuildBadge) > badges, "Guild badge on the balcony can be picked up");
+            Check(econ.Inventory.Count(ItemId.GuildBadge) > badges, $"Guild badge on the balcony can be picked up (room {econ.Inventory.RoomFor(ItemId.GuildBadge)})");
             Capture("hall-04-balcony");
             // Glide off the open end.
             Select(econ, ItemId.Glider);
@@ -312,7 +465,7 @@ namespace TinyGiantProblems
         static MessSpot Closest(MessField f, MessKind kind, Vector3 from)
         {
             MessSpot best = null; float d = float.MaxValue;
-            foreach (var s in f.spots) if (s && !s.Cleared && s.kind == kind) { var dd = (s.transform.position - from).sqrMagnitude; if (dd < d) { d = dd; best = s; } }
+            foreach (var s in f.spots) if (s && !s.Cleared && s.kind == kind) { var dd = (s.transform.position - from).magnitude + 200 * (1 - s.normal.y); if (dd < d) { d = dd; best = s; } }
             return best;
         }
 
@@ -326,24 +479,18 @@ namespace TinyGiantProblems
                 }
         }
 
-        IEnumerator StandAt(TechnicianMotor p, Vector3 target)
+        IEnumerator StandAt(TechnicianMotor p, Vector3 target, float settle = .6f)
         {
             var frame = Expedition.Instance.creature.transform;
-            var local = frame.InverseTransformPoint(target);
-            // Stand on the deck beside the mess, facing it.
-            var standLocal = new Vector3(Mathf.Clamp(local.x, -4.3f, 4.3f), 12.2f, local.z);
-            var stand = frame.TransformPoint(standLocal);
-            var dir = target - stand; dir.y = 0;
-            if (dir.sqrMagnitude < .5f) { stand -= frame.forward * 1.6f; dir = target - stand; dir.y = 0; }
-            else stand = target - dir.normalized * Mathf.Min(1.6f, dir.magnitude);
-            stand.y = frame.TransformPoint(standLocal).y;
-            // Stand on Mossback's back itself.
+
+            var stand = target - frame.forward * 1.1f;
             if (MossbackSurface.Surface(frame, stand, out var ground)) stand = ground.point;
-            p.Warp(stand + Vector3.up * .3f);
-            p.yaw = Quaternion.LookRotation(dir.sqrMagnitude > .01f ? dir : frame.forward).eulerAngles.y;
+            var dir = target - stand; dir.y = 0;
+            p.Warp(stand + Vector3.up * .18f);
+            Face(p, dir);
             p.pitch = 30;
             p.model.rotation = Quaternion.LookRotation(dir.sqrMagnitude > .01f ? dir.normalized : frame.forward);
-            yield return new WaitForSeconds(.6f);
+            yield return new WaitForSeconds(settle);
         }
 
         // ---- capture helpers: overlay canvases are rendered through the camera ----

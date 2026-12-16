@@ -38,6 +38,14 @@ namespace TinyGiantProblems
             prompt = Label(root, "", 21, gold, new Vector2(0, 212), new Vector2(850, 40), new Vector2(.5f, 0)); prompt.alignment = TextAlignmentOptions.Center;
             warning = Label(root, "", 33, gold, new Vector2(0, -35), new Vector2(720, 85), new Vector2(.5f, 1)); warning.alignment = TextAlignmentOptions.Center;
             gameplayPanels=new[] {left.gameObject,right.gameObject,caption.gameObject,prompt.gameObject,warning.gameObject};
+            // Extraction marker: shown once the mission's objectives are done.
+            marker = new GameObject("Extraction marker", typeof(RectTransform)).GetComponent<RectTransform>();
+            marker.SetParent(root, false); marker.anchorMin = marker.anchorMax = new Vector2(.5f, .5f); marker.sizeDelta = new Vector2(200, 70);
+            var diamond = Panel(marker, "Diamond", new Vector2(.5f, .5f), new Vector2(0, 14), new Vector2(22, 22));
+            diamond.GetComponent<UnityEngine.UI.Image>().color = gold; diamond.localRotation = Quaternion.Euler(0, 0, 45);
+            markerLabel = Label(marker, "", 17, cream, new Vector2(0, -12), new Vector2(200, 28), new Vector2(.5f, .5f));
+            markerLabel.alignment = TextAlignmentOptions.Center; markerLabel.outlineWidth = .2f; markerLabel.outlineColor = new Color32(12, 26, 30, 255);
+            marker.gameObject.SetActive(false);
             briefingPanel = Modal("Briefing", "TINY GIANT\nPROBLEMS", "A little care. A very big adventure.\n\nPick a mission on the board, then board Mossback.\nSell salvage in the Guild House, buy better tools.\nWhen he rumbles, hold BRACE or go flying!", out var briefing);
             Place(briefing,new Vector2(0,.5f),new Vector2(32,0),new Vector2(640,712));
             Button(briefing, "BOARD MOSSBACK  /  SOLO", -370, () => { FindAnyObjectByType<CrewSession>()?.Shutdown(); NetworkStatus="Solo expedition"; game.Begin(); });
@@ -100,6 +108,38 @@ namespace TinyGiantProblems
             status.text = $"MOSSBACK  /  {zone}\nComfort   {comfort}%\nGrip          {grip}%\n{NetworkStatus}";
         }
 
+        RectTransform marker; TextMeshProUGUI markerLabel; int markerMetres = -1; string markerKey;
+        void DrawMarker()
+        {
+            bool show = game.Phase == ExpeditionPhase.Extraction && !game.Paused && game.extraction;
+            var cam = game.player ? game.player.orbitCamera : null;
+            if (!show || !cam) { if (marker.gameObject.activeSelf) marker.gameObject.SetActive(false); return; }
+            if (!marker.gameObject.activeSelf) { marker.gameObject.SetActive(true); UIAnim.Punch(marker, .3f); }
+            var target = game.extraction.position + Vector3.up * 2.6f;
+            var sp = cam.WorldToScreenPoint(target);
+            bool behind = sp.z < 0;
+            if (behind) { sp.x = Screen.width - sp.x; sp.y = Screen.height - sp.y; }
+            // Clamp to the screen edge when off-screen or behind the camera.
+            float mx = 70, my = 60;
+            bool off = behind || sp.x < mx || sp.x > Screen.width - mx || sp.y < my || sp.y > Screen.height - my;
+            if (off)
+            {
+                var c = new Vector2(Screen.width / 2f, Screen.height / 2f); var d = (Vector2)sp - c;
+                if (behind && d.sqrMagnitude < 1) d = Vector2.down;
+                float sx = (Screen.width / 2f - mx) / Mathf.Max(.001f, Mathf.Abs(d.x)), sy = (Screen.height / 2f - my) / Mathf.Max(.001f, Mathf.Abs(d.y));
+                sp = c + d * Mathf.Min(sx, sy);
+            }
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(root, sp, null, out var local);
+            marker.anchoredPosition = local;
+            int metres = Mathf.RoundToInt(Vector3.Distance(game.player.transform.position, game.extraction.position));
+            var key = GameInput.Display(GameInput.Interact);
+            if (metres != markerMetres || (object)key != markerKey)
+            {
+                markerMetres = metres; markerKey = key;
+                markerLabel.text = metres <= 3 ? $"<color=#FFBC4A>{key}</color>  EXTRACT" : $"EXTRACT  {metres} m";
+            }
+        }
+
         CareJob lastJob; int lastJobPct = -1, lastWarnSecs = -1; ExpeditionPhase lastPhase; bool lastTether; string lastReaction;
         void DrawPromptAndWarning()
         {
@@ -108,7 +148,7 @@ namespace TinyGiantProblems
             {
                 lastJob = game.Nearest; lastJobPct = pct; lastPhase = game.Phase; lastTether = game.player.tethered;
                 prompt.text = game.Nearest ? $"{game.Nearest.title}  ·  {game.Nearest.tool}  ·  HOLD {GameInput.Display(GameInput.Use).ToUpper()}  {pct}%"
-                    : game.Phase == ExpeditionPhase.Extraction ? "All done! Go to the extraction beacon and press " + GameInput.Display(GameInput.Interact) + " to finish."
+                    : game.Phase == ExpeditionPhase.Extraction ? "All done! Go to the glowing beacon on Mossback's back and press " + GameInput.Display(GameInput.Interact) + " to finish."
                     : game.player.tethered ? "Tether secured  ·  hold " + GameInput.Display(GameInput.Reel) + " to reel" : "";
             }
             int secs = game.WarningRemaining > 0 ? Mathf.CeilToInt(game.WarningRemaining) : 0;
@@ -173,6 +213,7 @@ namespace TinyGiantProblems
             DrawObjectives();
             caption.text = game.Caption;
             DrawPromptAndWarning();
+            DrawMarker();
             if (game.Phase == ExpeditionPhase.Debrief) DrawDebrief(); else lastDebrief = null;
             if (boardPanel) boardPanel.gameObject.SetActive(game.Phase == ExpeditionPhase.Briefing && !menu);
             if (game.Phase == ExpeditionPhase.Briefing) DrawMissionBoard();

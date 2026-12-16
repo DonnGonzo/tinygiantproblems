@@ -276,7 +276,7 @@ namespace TinyGiantProblems
             float best = 12;
             foreach (var a in anchors) { var d = Vector3.Distance(a.position, transform.position); if (d < best) { best = d; tether = a; } }
             tethered = tether && best < 12;
-            Expedition.Instance.Caption = tethered ? "[Rope clipped] Hold R / LT to reel to the anchor." : "Move within 12m of a tether winch.";
+            Expedition.Instance.Caption = tethered ? "[Rope clipped] Hold " + GameInput.Display(GameInput.Reel) + " to reel to the peg." : "Move within 12 m of a tether peg on Mossback's back.";
         }
         public void Launch(Vector3 impulse)
         {

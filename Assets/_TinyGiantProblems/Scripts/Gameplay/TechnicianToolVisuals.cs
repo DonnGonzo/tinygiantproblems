@@ -25,26 +25,34 @@ namespace TinyGiantProblems
         {
             if (!motor) motor = GetComponentInParent<TechnicianMotor>();
             abilities = motor ? motor.GetComponent<ToolAbilities>() : null;
-            // Hold pose per tool, in hand space (x right, y up, z forward). The
-            // imported tool models lie along their +X axis, so most turn -90 deg
-            // to point their nozzle / barrel forward. Positions are metres.
-            Register(ItemId.Vacuum, ref vacuum, new Vector3(8, -90, 0), new Vector3(0, -.06f, .06f), .6f);
-            Register(ItemId.Brush, ref brush, new Vector3(70, 0, 0), new Vector3(0, -.02f, -.02f), .4f);
-            Register(ItemId.Sprayer, ref sprayer, new Vector3(0, -90, 0), new Vector3(0, -.12f, .02f), .45f);
-            Register(ItemId.RopeLauncher, ref ropeLauncher, new Vector3(0, -90, 0), new Vector3(0, -.1f, .04f), .6f);
-            Register(ItemId.Grabber, ref grabber, new Vector3(0, -90, 0), new Vector3(0, -.05f, .05f), .7f);
-            Register(ItemId.Scanner, ref scanner, new Vector3(0, 180, 0), new Vector3(0, -.08f, .04f), .35f);
-            Register(ItemId.SnackLauncher, ref snackLauncher, new Vector3(0, -90, 0), new Vector3(0, -.12f, .04f), .6f);
-            Register(ItemId.Glider, ref glider, new Vector3(0, 0, 0), new Vector3(0, -.2f, -.1f), 1.3f);
-            Register(ItemId.Claw, ref claw, new Vector3(0, 0, 0), new Vector3(0, -.15f, 0), .34f);
+            // Hold pose per tool, in hand space (x right, y up, z forward). `grip`
+            // is the handle point in the model's own normalised space (prefab
+            // units, base at y = 0); it is placed exactly in the glove's fist.
+            // `arm` is the shoulder/elbow pitch the rig uses to carry the tool.
+            Register(ItemId.Vacuum, ref vacuum, new Vector3(0, -90, 0), new Vector3(-.02f, .62f, 0), .6f, new Vector3(.03f, 0, 0), new Vector2(-12, -22));
+            Register(ItemId.Brush, ref brush, new Vector3(200, 0, 0), new Vector3(0, .12f, .3f), .4f, Vector3.zero, new Vector2(-24, -40));
+            Register(ItemId.Sprayer, ref sprayer, new Vector3(0, -90, 0), new Vector3(-.27f, .38f, 0), .45f, Vector3.zero, new Vector2(-30, -50));
+            Register(ItemId.RopeLauncher, ref ropeLauncher, new Vector3(0, 72, 0), new Vector3(.42f, .25f, -.12f), .6f, Vector3.zero, new Vector2(-30, -50));
+            Register(ItemId.Grabber, ref grabber, new Vector3(0, -90, 0), new Vector3(-.42f, .25f, 0), .7f, Vector3.zero, new Vector2(-24, -42));
+            Register(ItemId.Scanner, ref scanner, new Vector3(-15, 180, 0), new Vector3(0, .2f, 0), .35f, Vector3.zero, new Vector2(-34, -62));
+            Register(ItemId.SnackLauncher, ref snackLauncher, new Vector3(0, -90, 0), new Vector3(0, -.16f, 0), .45f, Vector3.zero, new Vector2(-30, -72));
+            Register(ItemId.Glider, ref glider, new Vector3(0, 0, 0), Vector3.zero, 1.3f, new Vector3(0, -.2f, -.1f), new Vector2(-28, -55));
+            Register(ItemId.Claw, ref claw, new Vector3(0, 0, 0), Vector3.zero, .34f, new Vector3(0, -.15f, 0), new Vector2(-28, -55));
             foreach (var t in tools.Values) t.SetActive(false);
             mist = GameArt.Particles("Spray mist", null, new Color(.55f, .95f, .85f, .7f), .28f, 7, .55f);
             suction = GameArt.Particles("Suction swirl", null, new Color(.85f, .8f, .7f, .8f), .14f, 0, .35f);
             sparks = GameArt.Particles("Tool sparkle", null, new Color(1, .9f, .5f, 1), .12f, 2, .4f);
         }
 
-        void Register(ItemId id, ref GameObject go, Vector3 euler, Vector3 offset, float size)
+        // Extra shoulder (x) and elbow (y) pitch for the right arm, read by
+        // TechnicianRig: the carry pose of the held tool plus its use motion.
+        public Vector2 ArmPose { get; private set; }
+        readonly Dictionary<ItemId, Vector2> armRest = new Dictionary<ItemId, Vector2>();
+
+        void Register(ItemId id, ref GameObject go, Vector3 euler, Vector3 handle, float size, Vector3 nudge, Vector2 arm)
         {
+            armRest[id] = arm;
+            var offset = nudge - Quaternion.Euler(euler) * handle * size;
             if (!go)
             {
                 var def = ItemCatalog.Get(id);
@@ -115,7 +123,8 @@ namespace TinyGiantProblems
             if (!motor) return;
             var def = HeldDef();
             Equip(def);
-            if (!current || !rest.TryGetValue(current, out var r)) return;
+            if (!current || !rest.TryGetValue(current, out var r)) { ArmPose = Vector2.zero; return; }
+            var arm = armRest.TryGetValue(currentId, out var ar) ? ar : new Vector2(-28, -55);
             float dt = Time.deltaTime;
             bool using_ = motor.Using && motor.Active && !motor.braced && !motor.climbing;
             if (using_ && !wasUsing) kick = 1;
@@ -137,13 +146,16 @@ namespace TinyGiantProblems
             {
                 case ItemId.Brush:
                     // Scrub: quick forward-back strokes with a wrist roll.
-                    pos += new Vector3(0, -.05f * useBlend, Mathf.Sin(cycle * 22) * .14f * useBlend + .12f * useBlend) * inv;
-                    rot *= Quaternion.Euler(55 * useBlend + Mathf.Sin(cycle * 22) * 12 * useBlend, 0, Mathf.Cos(cycle * 22) * 10 * useBlend);
+                    // The arm drives the stroke; the wrist tips the bristles into the coat.
+                    arm += new Vector2(-10 + Mathf.Sin(cycle * 22) * 14, 18 - Mathf.Sin(cycle * 22) * 10) * useBlend;
+                    pos += new Vector3(0, 0, Mathf.Sin(cycle * 22) * .03f) * useBlend * inv;
+                    rot *= Quaternion.Euler(22 * useBlend + Mathf.Sin(cycle * 22) * 8 * useBlend, 0, Mathf.Cos(cycle * 22) * 8 * useBlend);
                     break;
                 case ItemId.Vacuum:
                     // Suction: aim down at the target and buzz.
-                    pos += (Random.insideUnitSphere * .012f * useBlend + new Vector3(0, -.04f, .1f) * useBlend) * inv;
-                    rot *= Quaternion.Euler(30 * useBlend, 0, 0);
+                    pos += Random.insideUnitSphere * .01f * useBlend * inv;
+                    arm += new Vector2(-22, -10) * useBlend;
+                    rot *= Quaternion.Euler(24 * useBlend, 0, 0);
                     if (useBlend > .5f && target.HasValue && Random.value < .7f)
                     {
                         var from = target.Value + Random.insideUnitSphere * .35f;
@@ -153,8 +165,9 @@ namespace TinyGiantProblems
                 case ItemId.Sprayer:
                     // Pump squeezes with a recoil every quarter second.
                     float pump = Mathf.Max(0, Mathf.Sin(cycle * 25)) * useBlend;
-                    pos += new Vector3(0, .03f * useBlend, -pump * .05f + .1f * useBlend) * inv;
-                    rot *= Quaternion.Euler(15 * useBlend - pump * 6, 0, 0);
+                    pos += new Vector3(0, 0, -pump * .03f) * inv;
+                    arm += new Vector2(-18, 12) * useBlend;
+                    rot *= Quaternion.Euler(10 * useBlend - pump * 6, 0, 0);
                     if (useBlend > .5f)
                     {
                         var dir = target.HasValue ? (target.Value - nozzle).normalized : motor.model.forward;
@@ -163,27 +176,31 @@ namespace TinyGiantProblems
                     break;
                 case ItemId.RopeLauncher:
                     // Recoil on fire, then settle.
-                    pos += new Vector3(0, kick * .05f, -kick * .18f) * inv;
-                    rot *= Quaternion.Euler(-kick * 35, 0, 0);
+                    pos += new Vector3(0, 0, -kick * .06f) * inv;
+                    arm += new Vector2(-20, 15) * useBlend + new Vector2(-18, -12) * kick;
+                    rot *= Quaternion.Euler(-kick * 25, 0, 0);
                     break;
                 case ItemId.Grabber:
                     bool grabbing = abilities && abilities.Grabbing;
                     float claw = grabbing ? Mathf.Abs(Mathf.Sin(cycle * 14)) : 0;
-                    pos += new Vector3(0, .04f * useBlend, .2f * useBlend) * inv;
-                    rot *= Quaternion.Euler(-10 * useBlend, 0, claw * 10);
+                    // Reach: the arm straightens forward instead of the tool leaving the hand.
+                    arm += new Vector2(-30, 38) * useBlend;
+                    rot *= Quaternion.Euler(-6 * useBlend, 0, claw * 10);
                     current.transform.localScale = r.scale * (1 + claw * .08f);
                     break;
                 case ItemId.Scanner:
                     float since = abilities ? Time.time - abilities.LastUse : 10;
                     float raise = Mathf.Clamp01(1 - since / 1.2f);
-                    pos += new Vector3(-.15f * raise, .45f * raise, .1f * raise) * inv;
-                    rot *= Quaternion.Euler(-20 * raise, cycle * 720 * raise, 0);
+                    // Held up to read the sweep, with a little wobble while it pings.
+                    arm += new Vector2(-48, -30) * raise;
+                    rot *= Quaternion.Euler(-12 * raise + Mathf.Sin(cycle * 30) * 4 * raise, Mathf.Sin(cycle * 12) * 10 * raise, 0);
                     if (raise > .5f && Random.value < .5f) GameArt.Burst(sparks, current.transform.position, 1, Random.onUnitSphere * 3, .5f);
                     break;
                 case ItemId.SnackLauncher:
                     float lob = abilities ? Mathf.Clamp01(1 - (Time.time - abilities.LastUse) / .6f) : 0;
-                    pos += new Vector3(0, lob * .1f, -lob * .15f) * inv;
-                    rot *= Quaternion.Euler(-lob * 40, 0, 0);
+                    pos += new Vector3(0, lob * .04f, -lob * .05f) * inv;
+                    arm += new Vector2(-25, 10) * lob;
+                    rot *= Quaternion.Euler(-lob * 30, 0, 0);
                     break;
                 case ItemId.Claw:
                     // Worn on the hand; while climbing it rakes into the coat.
@@ -205,6 +222,7 @@ namespace TinyGiantProblems
                     rot *= Quaternion.Euler(0, cycle * 40, 0);
                     break;
             }
+            ArmPose = arm;
             current.transform.localPosition = pos;
             current.transform.localRotation = rot;
             if (currentId != ItemId.Grabber) current.transform.localScale = r.scale * EaseOutBack(equipT);

@@ -116,7 +116,7 @@ namespace TinyGiantProblems
             if (all && !MainComplete)
             {
                 MainComplete = true;
-                game.Caption = "[Mission objectives done] Head to the extraction beacon and press " + GameInput.Display(GameInput.Interact) + " to finish.";
+                game.Caption = "[Mission objectives done] Follow the light beam to the beacon on Mossback's back and press " + GameInput.Display(GameInput.Interact) + " to finish.";
                 ProceduralSfx.Play(ProceduralSfx.Sell, .8f);
             }
         }

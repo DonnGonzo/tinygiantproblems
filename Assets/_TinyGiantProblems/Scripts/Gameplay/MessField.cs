@@ -216,6 +216,7 @@ namespace TinyGiantProblems
         MossbackSkeleton skeleton;
         Transform root;
         readonly List<Renderer> coat = new List<Renderer>();
+        readonly Color[] walkerColors = new Color[4];
         readonly List<Color> coatBase = new List<Color>();
         MaterialPropertyBlock block;
         ParticleSystem dust, puff;
@@ -245,6 +246,11 @@ namespace TinyGiantProblems
         void FindCoat()
         {
             coat.Clear(); coatBase.Clear();
+            if (skeleton && skeleton.body)
+            {
+                var mats = skeleton.body.sharedMaterials;
+                for (int i = 0; i < Mathf.Min(4, mats.Length); i++) walkerColors[i] = mats[i].color;
+            }
             if (skeleton && skeleton.body) coat.Add(skeleton.body);
             else if (frame.visual)
                 foreach (var r in frame.visual.GetComponentsInChildren<Renderer>())
@@ -287,10 +293,10 @@ namespace TinyGiantProblems
             int placed = 0;
             for (int attempt = 0; attempt < count * 30 && placed < count; attempt++)
             {
-                bool fur = rng.NextDouble() < .55;
+                bool fur = true;
                 float side = rng.NextDouble() < .5 ? -1 : 1;
-                float x = fur ? side * Range(rng, 5.15f, 5.9f) : Range(rng, -4.2f, 4.2f);
-                float z = Range(rng, -8.6f, 17.8f);
+                float x = side * Range(rng, .4f, 5.6f);
+                float z = Range(rng, -8.6f, 10.8f);
                 var local = new Vector3(x, 0, z);
                 bool blocked = false;
                 foreach (var job in game.jobs)
@@ -512,6 +518,17 @@ namespace TinyGiantProblems
             for (int i = 0; i < coat.Count; i++)
             {
                 var r = coat[i]; if (!r) continue;
+                if (skeleton && r == skeleton.body && skeleton.body.sharedMesh.name == "Mossback")
+                {
+                    // Leave the muzzle, eyes and feet in their own materials.
+                    for (int slot = 0; slot < 4; slot++)
+                    {
+                        r.GetPropertyBlock(block, slot);
+                        block.SetColor("_BaseColor", walkerColors[slot] * Color.Lerp(Color.white, tint, .48f));
+                        r.SetPropertyBlock(block, slot);
+                    }
+                    continue;
+                }
                 r.GetPropertyBlock(block);
                 block.SetColor("_BaseColor", coatBase[i] * tint);
                 r.SetPropertyBlock(block);
@@ -519,3 +536,4 @@ namespace TinyGiantProblems
         }
     }
 }
+

@@ -28,6 +28,39 @@ namespace TinyGiantProblems
             public static readonly Color Climb = new Color(.36f, .5f, .56f), Glass = new Color(.62f, .8f, .86f), Iron = new Color(.24f, .24f, .23f);
         }
 
+        // Blender-built house (Tools/blender/gh_house.py), modelled to the same
+        // numbers as the layout below. When it is present the box pieces keep
+        // their colliders but draw nothing, and the model supplies every visual.
+        static GameObject art, stepArt;
+        static bool Art => art;
+
+        static GameObject ArtShape(string name, PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale, Color color, float smooth = .25f, float emission = 0)
+            => Art ? null : GameArt.Shape(name, type, parent, pos, scale, color, smooth, emission);
+
+        static void ArtPlace(Transform parent, string key, Vector3 position, Quaternion rotation, Vector3 scale, params int[] slots)
+        {
+            if (!Art) GuildModels.Place(parent, key, position, rotation, scale, slots);
+        }
+
+        // Object names end in __<RRGGBB>_<smoothness %>_<emission x10>.
+        static void Dress(GameObject model)
+        {
+            foreach (var r in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var parts = r.name.Split(new[] { "__" }, System.StringSplitOptions.None);
+                var code = parts[parts.Length - 1].Split('_');
+                Color color = Color.magenta; float smooth = .2f, emission = 0;
+                if (code.Length == 3 && ColorUtility.TryParseHtmlString("#" + code[0], out color))
+                {
+                    float.TryParse(code[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out smooth); smooth /= 100;
+                    float.TryParse(code[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out emission); emission /= 10;
+                }
+                r.sharedMaterial = GameArt.Colored(color, smooth, emission);
+                bool glass = r.name.Contains("__Glass") || r.name.Contains("__Fire") || r.name.Contains("__Ember");
+                r.shadowCastingMode = glass ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+        }
+
         // Half extents of the footprint (outside faces of the walls).
         public const float HalfX = 11, HalfZ = 8, Wall = .5f, Eave = 9, Ridge = 13, Gallery = 4, Loft = 8;
         const float DoorHalf = 1.7f, DoorHeight = 4.2f;
@@ -60,6 +93,15 @@ namespace TinyGiantProblems
             float lowLocal = lo - Root.position.y - 1.2f;
 
             structure = new GameObject("Structure").transform; structure.SetParent(Root, false);
+            art = Resources.Load<GameObject>("GuildHouseArt/GuildHouse");
+            stepArt = Resources.Load<GameObject>("GuildHouseArt/GuildStep");
+            if (Art)
+            {
+                var model = Object.Instantiate(art, structure, false);
+                model.name = "Guild House model";
+                model.transform.localPosition = Vector3.zero; model.transform.localRotation = Quaternion.identity; model.transform.localScale = Vector3.one;
+                Dress(model);
+            }
             BuildShell(lowLocal);
             BuildRoof();
             BuildFacade(lowLocal);
@@ -159,11 +201,15 @@ namespace TinyGiantProblems
                 var mid = new Vector3(0, Ridge - drop / 2, s * run / 2) + normal * thick / 2;
                 var slab = Piece(structure, s > 0 ? "Roof front" : "Roof back", mid, new Vector3(width, thick, length), Palette.Roof, true, rot);
                 // Shingle courses on top.
-                for (float d = .5f; d < length - .2f; d += .75f)
+                for (int row = 0; row < 13; row++)
                 {
+                    float d = (row + .5f) * length / 13;
                     var along = rot * Vector3.forward * s;
                     var p = new Vector3(0, Ridge, 0) + along * d + normal * (thick + .04f);
-                    Piece(structure, "Shingle course", p, new Vector3(width + .02f, .09f, .32f), Palette.RoofDark, false, rot);
+                    for (int panel = 0; panel < 8; panel++)
+                        ArtPlace(structure, "Shingle", p + Vector3.right * ((panel - 3.5f) * width / 8),
+                            (row + panel * 3) % 5 < 2 ? rot * Quaternion.Euler(0, 180, 0) : rot,
+                            new Vector3(width / (8 * 2.88f), 1, length / (13 * .81f)), 0, 1, 2);
                 }
                 // Fascia board along the eave.
                 Piece(structure, "Fascia", new Vector3(0, Ridge - drop - .12f, s * (run + .02f)), new Vector3(width, .4f, .14f), Palette.TimberDark, false);
@@ -222,6 +268,15 @@ namespace TinyGiantProblems
                 Block(structure, "Porch post", new Vector3(x - .16f, lowLocal, HalfZ + 1.6f), new Vector3(x + .16f, 4.9f, HalfZ + 1.92f), Palette.TimberDark);
             Piece(structure, "Porch roof", new Vector3(0, 5.15f, HalfZ + 1.05f), new Vector3(6f, .25f, 2.4f), Palette.Roof, true, Quaternion.Euler(14, 0, 0));
             Piece(structure, "Porch beam", new Vector3(0, 4.9f, HalfZ + 1.76f), new Vector3(5.6f, .28f, .3f), Palette.TimberDark, false);
+            foreach (float x in new[] { -2.02f, 2.02f })
+                ArtPlace(structure, "Lantern", new Vector3(x, 4.37f, HalfZ + 1.76f),
+                    Quaternion.identity, Vector3.one * 1.5f, 3, 4);
+            var canopy = Quaternion.Euler(14, 0, 0);
+            for (int row = -1; row <= 1; row++)
+                for (int side = -1; side <= 1; side += 2)
+                    ArtPlace(structure, "Shingle", new Vector3(0, 5.15f, HalfZ + 1.05f)
+                        + canopy * new Vector3(side * 1.5f, .16f, row * .8f), canopy,
+                        new Vector3(3 / 2.88f, 1, .8f / .81f), 0, 1, 2);
             // Painted board over the porch (fixed to the wall, readable from the meadow).
             Block(structure, "Sign board", new Vector3(-3.4f, 5.9f, HalfZ + .1f), new Vector3(3.4f, 7.3f, HalfZ + .28f), Palette.TimberDark, false);
             Block(structure, "Sign face", new Vector3(-3.2f, 6.05f, HalfZ + .28f), new Vector3(3.2f, 7.15f, HalfZ + .3f), Palette.Roof, false);
@@ -249,6 +304,9 @@ namespace TinyGiantProblems
             Vector3 frame = alongX ? new Vector3(w + .3f, h + .3f, .7f) : new Vector3(.7f, h + .3f, w + .3f);
             Vector3 glass = alongX ? new Vector3(w, h, .76f) : new Vector3(.76f, h, w);
             Piece(structure, "Window frame", c, frame, Palette.TimberDark, false);
+            if (alongX && c.z > 0)
+                ArtPlace(structure, "Planter", c + new Vector3(0, -h / 2 - .035f, .52f),
+                    Quaternion.identity, Vector3.one, 3, 4, 5, 6);
             Piece(structure, "Window glass", c, glass, Palette.Glass, false, null, .8f, .35f);
             Piece(structure, "Mullion", c, alongX ? new Vector3(.08f, h, .8f) : new Vector3(.8f, h, .08f), Palette.TimberDark, false);
             Piece(structure, "Transom", c, alongX ? new Vector3(w, .08f, .8f) : new Vector3(.8f, .08f, w), Palette.TimberDark, false);
@@ -266,6 +324,13 @@ namespace TinyGiantProblems
                 float ground = GroundY(Root.TransformPoint(new Vector3(0, 0, z + tread / 2))) - Root.position.y;
                 if (top < ground + .05f) break;
                 Block(structure, "Front step", new Vector3(-2.2f, ground - .6f, z), new Vector3(2.2f, top, z + tread), n % 2 == 0 ? Palette.Stone : Palette.StoneDark);
+                if (Art && stepArt)
+                {
+                    var step = Object.Instantiate(stepArt, structure, false);
+                    step.name = "Front step stones";
+                    step.transform.localPosition = new Vector3(0, top, z - .01f); step.transform.localRotation = Quaternion.identity;
+                    Dress(step);
+                }
                 z += tread;
             }
         }
@@ -275,8 +340,8 @@ namespace TinyGiantProblems
         {
             float k = HalfZ - Wall;
             // Rug in the hall.
-            GameArt.Shape("Rug", PrimitiveType.Cylinder, structure, new Vector3(0, .03f, 3.4f), new Vector3(5.6f, .012f, 5.6f), Palette.Rug);
-            GameArt.Shape("Rug border", PrimitiveType.Cylinder, structure, new Vector3(0, .025f, 3.4f), new Vector3(6.1f, .01f, 6.1f), Palette.Trim);
+            ArtShape("Rug", PrimitiveType.Cylinder, structure, new Vector3(0, .03f, 3.4f), new Vector3(5.6f, .012f, 5.6f), Palette.Rug);
+            ArtShape("Rug border", PrimitiveType.Cylinder, structure, new Vector3(0, .025f, 3.4f), new Vector3(6.1f, .01f, 6.1f), Palette.Trim);
 
             // Fireplace on the back wall (under the gallery).
             Block(structure, "Hearth", new Vector3(-1.8f, 0, -k), new Vector3(1.8f, 2.7f, -k + .8f), Palette.StoneDark);
@@ -341,7 +406,7 @@ namespace TinyGiantProblems
             Block(structure, "Crate stack", new Vector3(-8.3f, 1.6f, -k), new Vector3(-7.2f, 2.6f, -6.2f), new Color(.55f, .38f, .22f));
             // Hats and scarves hanging in the nook.
             for (int n = 0; n < 4; n++)
-                GameArt.Shape("Hook coat", PrimitiveType.Capsule, structure, new Vector3(-9.6f + n * .45f, 2.1f, -k + .2f), new Vector3(.35f, .5f, .2f), TechnicianLook.Defaults[n % TechnicianLook.Defaults.Length]);
+                ArtShape("Hook coat", PrimitiveType.Capsule, structure, new Vector3(-9.6f + n * .45f, 2.1f, -k + .2f), new Vector3(.35f, .5f, .2f), TechnicianLook.Defaults[n % TechnicianLook.Defaults.Length]);
         }
 
         // ------------------------------------------------------- upper levels
@@ -386,7 +451,7 @@ namespace TinyGiantProblems
             for (int n = 0; n < 46; n++)
             {
                 float x = -2.9f + (float)rng.NextDouble() * 5.8f, y = .5f + n * (Loft - 1) / 46f + (float)rng.NextDouble() * .3f;
-                GameArt.Shape("Hold", PrimitiveType.Sphere, structure, new Vector3(x, y, 1.84f), new Vector3(.24f, .18f, .14f), holds[n % holds.Length]);
+                ArtShape("Hold", PrimitiveType.Sphere, structure, new Vector3(x, y, 1.84f), new Vector3(.24f, .18f, .14f), holds[n % holds.Length]);
             }
             WorldSign(new Vector3(0, 3.2f, 1.9f), "CLAW WALL", .38f);
 
@@ -423,7 +488,8 @@ namespace TinyGiantProblems
             for (int n = 0; n < 6; n++)
             {
                 float a = n * Mathf.PI / 3;
-                GameArt.Shape("Lantern", PrimitiveType.Sphere, structure, new Vector3(Mathf.Cos(a) * 1.05f, 6.15f, 4.2f + Mathf.Sin(a) * 1.05f), Vector3.one * .26f, new Color(1, .82f, .5f), .2f, 1.6f);
+                ArtPlace(structure, "Lantern", new Vector3(Mathf.Cos(a) * 1.05f, 6.08f, 4.2f + Mathf.Sin(a) * 1.05f),
+                    Quaternion.identity, Vector3.one, 3, 4);
             }
             Block(structure, "Lantern chain", new Vector3(-.03f, 6.4f, 4.17f), new Vector3(.03f, Eave + 1.5f, 4.23f), Palette.Iron, false);
         }
@@ -457,7 +523,7 @@ namespace TinyGiantProblems
             Cylinder("Scale pan", new Vector3(9.8f, 1.7f, -1.7f), .25f, .04f, new Color(.78f, .62f, .3f), false);
             Cylinder("Scale pan", new Vector3(9.8f, 1.7f, -.7f), .25f, .04f, new Color(.78f, .62f, .3f), false);
             var chest = GameArt.Model("chest/open-chest", sell.transform, 1.2f);
-            if (chest) { chest.transform.localPosition = new Vector3(-1.3f, 0, -.6f); sell.SetLid(chest.transform); }
+            if (chest) { chest.transform.localPosition = Art ? new Vector3(-2.9f, 0, .2f) : new Vector3(-1.3f, 0, -.6f); sell.SetLid(chest.transform); }
             else Block(structure, "Salvage bin", new Vector3(8.2f, 0, .9f), new Vector3(9f, .8f, 1.9f), Palette.Timber);
             WorldStations.MakeSign(sell.transform, "SELL SALVAGE", new Vector3(0, 3.1f, 0), UIKit.Gold, .4f);
 
@@ -502,7 +568,7 @@ namespace TinyGiantProblems
             go.transform.localScale = new Vector3(Mathf.Max(.001f, size.x), Mathf.Max(.001f, size.y), Mathf.Max(.001f, size.z));
             if (!collide) Object.Destroy(go.GetComponent<Collider>());
             var r = go.GetComponent<Renderer>();
-            if (!visible || color.a <= 0) { Object.Destroy(r); Object.Destroy(go.GetComponent<MeshFilter>()); return go; }
+            if (!visible || color.a <= 0 || Art) { Object.Destroy(r); Object.Destroy(go.GetComponent<MeshFilter>()); return go; }
             r.sharedMaterial = GameArt.Colored(color, smooth, emission);
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             return go;
@@ -510,8 +576,8 @@ namespace TinyGiantProblems
 
         static void Cylinder(string name, Vector3 baseCenter, float radius, float height, Color color, bool collide = true)
         {
-            var go = GameArt.Shape(name, PrimitiveType.Cylinder, structure, baseCenter + Vector3.up * height / 2, new Vector3(radius * 2, height / 2, radius * 2), color);
-            go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            var go = ArtShape(name, PrimitiveType.Cylinder, structure, baseCenter + Vector3.up * height / 2, new Vector3(radius * 2, height / 2, radius * 2), color);
+            if (go) go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             // Flat-topped box collision (a capsule top would roll you off).
             if (collide) Block(structure, name + " collision", baseCenter - new Vector3(radius * .72f, 0, radius * .72f), baseCenter + new Vector3(radius * .72f, height, radius * .72f), Color.clear, true, false);
         }
@@ -556,6 +622,7 @@ namespace TinyGiantProblems
 
         static void Gable(string name, float x0, float x1, Vector2[] tris)
         {
+            if (Art) return;
             var verts = new List<Vector3>(); var idx = new List<int>();
             foreach (var x in new[] { x0, x1 })
                 for (int t = 0; t < tris.Length; t += 3)

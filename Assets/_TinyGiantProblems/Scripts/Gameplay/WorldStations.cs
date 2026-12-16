@@ -109,6 +109,7 @@ namespace TinyGiantProblems
             {
                 t += Time.deltaTime / duration;
                 float k = Mathf.SmoothStep(0, 1, t);
+                to = p.checkpoint.position + Vector3.up * .1f;
                 var pos = Vector3.Lerp(from, to, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 6;
                 p.Warp(pos);
                 line.SetPosition(0, transform.position + Vector3.up * 2.4f); line.SetPosition(1, pos + Vector3.up * 1.4f);

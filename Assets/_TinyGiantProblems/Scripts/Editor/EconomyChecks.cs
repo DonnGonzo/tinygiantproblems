@@ -87,6 +87,10 @@ namespace TinyGiantProblems.Editor
             bool oldHouse = false; if (ItemLibrary.Instance) foreach (var e in ItemLibrary.Instance.entries) if (e.key != null && e.key.StartsWith("guild-house")) oldHouse = true;
             Check(!oldHouse && System.Type.GetType("TinyGiantProblems.GuildHouse, Assembly-CSharp") == null && System.Type.GetType("TinyGiantProblems.GuildHall, Assembly-CSharp") != null, "Old imported Guild House is gone; the modular Guild Hall replaces it");
             Check(System.Type.GetType("TinyGiantProblems.GuildLift, Assembly-CSharp") == null && System.Type.GetType("TinyGiantProblems.WinchPost, Assembly-CSharp") != null, "Guild Lift is gone; the yard winch post replaces it");
+            var expedition = Object.FindAnyObjectByType<Expedition>();
+            bool beaconVisible = false;
+            if (expedition && expedition.extraction) foreach (var r in expedition.extraction.GetComponentsInChildren<Renderer>()) if (r.enabled && r.gameObject.activeInHierarchy) beaconVisible = true;
+            Check(beaconVisible, "Extraction beacon in the scene has an active renderer (open Mossback_FirstPlayable)");
             var look = (Color[])TechnicianLook.Defaults.Clone(); look[TechnicianLook.Trousers] = new Color(.1f, .2f, .6f);
             var lookBack = TechnicianLook.FromJson(TechnicianLook.ToJson(look));
             Check(lookBack[TechnicianLook.Trousers] == look[TechnicianLook.Trousers] && lookBack.Length == TechnicianLook.RegionNames.Length, "Guild member colours survive a save round trip");

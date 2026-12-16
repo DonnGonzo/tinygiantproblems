@@ -41,6 +41,8 @@ namespace TinyGiantProblems
             ui.AddComponent<GuildMemberEditor>();
             ui.AddComponent<MenuUI>();
             WorldStations.Build(game);
+            ExtractionBeacon.Install(game);
+            TetherPegs.Install(game);
         }
     }
 }
