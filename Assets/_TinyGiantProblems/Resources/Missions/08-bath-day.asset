@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed211b00db96f864a9f6408a4af00314, type: 3}
+  m_Name: 08-bath-day
+  m_EditorClassIdentifier: Assembly-CSharp::TinyGiantProblems.MissionDef
+  id: 08-bath-day
+  title: Bath Day
+  brief: Mossback hates baths. Lead him to the lake with the Cabbage Balloon, keep
+    him calm while he wades in and soaks, then survive the biggest wet-dog shake
+    you have ever seen.
+  tier: 2
+  requires:
+  - 01-very-bad-itch
+  objectives:
+  - title: Lead Mossback to the lake
+    kind: 14
+    subtype: 0
+    target: 1
+    optional: 0
+    reward: 30
+  - title: Coax him into the deep water
+    kind: 14
+    subtype: 1
+    target: 1
+    optional: 0
+    reward: 30
+  - title: Let him soak
+    kind: 14
+    subtype: 2
+    target: 1
+    optional: 0
+    reward: 0
+  - title: Survive the big wet shake
+    kind: 14
+    subtype: 3
+    target: 1
+    optional: 0
+    reward: 0
+  - title: Climb back aboard
+    kind: 14
+    subtype: 4
+    target: 1
+    optional: 0
+    reward: 0
+  - title: Shoo ducks off his back
+    kind: 15
+    subtype: -1
+    target: 4
+    optional: 1
+    reward: 40
+  - title: Wash away grime
+    kind: 1
+    subtype: 0
+    target: 4
+    optional: 1
+    reward: 35
+  challenges:
+  - title: Never let him panic and bolt
+    kind: 6
+    seconds: 0
+    reward: 70
+  - title: Splash down in the lake after the shake
+    kind: 7
+    seconds: 0
+    reward: 60
+  rewardCoins: 260
+  rewardItem: 0

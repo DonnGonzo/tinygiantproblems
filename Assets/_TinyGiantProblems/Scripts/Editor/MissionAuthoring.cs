@@ -58,6 +58,7 @@ namespace TinyGiantProblems.Editor
                             O("Clear any mess", TaskKind.ClearMess, 20), O("Sell salvage", TaskKind.SellDebris, 20), O("Comfort at 85%", TaskKind.Comfort, 85),
                             Side("Brace through reactions", TaskKind.BraceReaction, 3, 50), Side("Feed Mossback a snack", TaskKind.CalmGiant, 1, 40) },
                     new[] { C("Done in under 12 minutes", ChallengeKind.TimeLimit, 120, 720), C("Never thrown, stung or winded", ChallengeKind.NoLaunch, 100), C("No safety-winch rescues", ChallengeKind.NoRescue, 60) }),
+                BathDay(),
             };
             var catalogPath = Folder + "/MissionCatalog.asset";
             var catalog = AssetDatabase.LoadAssetAtPath<MissionCatalog>(catalogPath);
@@ -66,6 +67,34 @@ namespace TinyGiantProblems.Editor
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
             Debug.Log("Mission assets written: " + list.Length);
+        }
+
+        static MissionDef BathDay()
+        {
+            int grime = (int)MessKind.Grime;
+            return Make(TinyGiantProblems.BathDay.MissionId, "Bath Day", 2, new[] { "01-very-bad-itch" }, 260, ItemId.None,
+                "Mossback hates baths. Lead him to the lake with the Cabbage Balloon, keep him calm while he wades in and soaks, then survive the biggest wet-dog shake you have ever seen.",
+                new[] { O("Lead Mossback to the lake", TaskKind.BathStep, 1, 0, 30), O("Coax him into the deep water", TaskKind.BathStep, 1, 1, 30), O("Let him soak", TaskKind.BathStep, 1, 2),
+                        O("Survive the big wet shake", TaskKind.BathStep, 1, 3), O("Climb back aboard", TaskKind.BathStep, 1, 4),
+                        Side("Shoo ducks off his back", TaskKind.ShooDuck, 4, 40), Side("Wash away grime", TaskKind.ClearMess, 4, 35, grime) },
+                new[] { C("Never let him panic and bolt", ChallengeKind.NoBolt, 70), C("Splash down in the lake after the shake", ChallengeKind.SplashDown, 60) });
+        }
+
+        // Adds (or refreshes) only the Bath Day mission, leaving the others as tuned.
+        [MenuItem("Tiny Giant Problems/Missions/Add Bath Day mission")]
+        public static string AddBathDay()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<MissionCatalog>(Folder + "/MissionCatalog.asset");
+            if (!catalog) return "no catalog";
+            var m = BathDay();
+            if (System.Array.IndexOf(catalog.missions, m) < 0)
+            {
+                var list = new System.Collections.Generic.List<MissionDef>(catalog.missions) { m };
+                catalog.missions = list.ToArray();
+            }
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssets();
+            return "missions " + catalog.missions.Length;
         }
 
         static MissionDef Make(string id, string title, int tier, string[] requires, int coins, ItemId item, string brief, ObjectiveDef[] objectives, ChallengeDef[] challenges)

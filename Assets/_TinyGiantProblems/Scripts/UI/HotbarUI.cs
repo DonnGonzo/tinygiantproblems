@@ -270,6 +270,7 @@ namespace TinyGiantProblems
                     if (def.id == ItemId.Grabber) text = "HOLD USE to pull loose salvage toward you";
                     else if (def.id == ItemId.Scanner) text = ab.ScanReady > 0 ? $"Scanner recharging {ab.ScanReady:0}s" : "USE to ping nearby mess and finds";
                     else if (def.id == ItemId.SnackLauncher) text = ab.SnackReady > 0 ? $"Snack launcher reloading {ab.SnackReady:0}s" : "USE to lob a snack toward Mossback's mouth";
+                    else if (def.id == ItemId.CabbageBalloon) text = BathDay.Instance && BathDay.Instance.Luring ? "Mossback follows the cabbage: look where you want him to go" : "HOLD USE on Mossback's back and look where to go: he follows the cabbage";
                     else if (def.id == ItemId.Glider) text = ab.Gliding ? "Gliding..." : "Equipped: falls become gentle glides";
                     else if (def.placeable && PlacementSystem.Instance) text = PlacementSystem.Instance.Hint;
                     else if (def.id == ItemId.Claw) { var claw = ClimbingClaw.For(p); text = claw && claw.Exhausted ? "Claw stamina spent: rest on solid ground" : claw && claw.Active ? $"Clawing up · stamina {claw.stamina:0}%" : "Walk into a flank or a claw wall to climb · " + GameInput.Display(GameInput.Jump) + " to let go"; }

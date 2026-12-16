@@ -9,7 +9,7 @@ namespace TinyGiantProblems.Editor
     sealed class BlenderModelImport : AssetPostprocessor
     {
         static bool Ours(string path) =>
-            path.Contains("/Resources/MossbackArt/") || path.Contains("/Resources/GuildHouseArt/") || path.Contains("/Resources/JunkArt/");
+            path.Contains("/Resources/MossbackArt/") || path.Contains("/Resources/GuildHouseArt/") || path.Contains("/Resources/JunkArt/") || path.Contains("/Resources/BathArt/");
 
         void OnPreprocessModel()
         {
@@ -243,6 +243,63 @@ namespace TinyGiantProblems.Editor
             var b = rs[0].bounds; foreach (var x in rs) b.Encapsulate(x.bounds);
             var shelfPart = System.Array.Find(rs, x => x.name.Contains("PlankLight"));
             return $"renderers {rs.Length} center {r.InverseTransformPoint(b.center)} size {b.size} fwd {r.InverseTransformDirection(c.transform.forward)} shelf {(shelfPart ? r.InverseTransformPoint(shelfPart.bounds.center).ToString() : "none")}";
+        }
+    
+        public static string LakeReport()
+        {
+            if (!Application.isPlaying) { EditorApplication.isPlaying = true; return "entering play, invoke again"; }
+            var lake = TinyGiantProblems.BathLake.Instance; if (!lake) return "no lake";
+            var lines = new System.Collections.Generic.List<string>();
+            lines.Add($"centre {lake.Centre} waterY {lake.WaterY} ground {TinyGiantProblems.CreatureFrame.GroundAt(lake.Centre)}");
+            foreach (var t in Terrain.activeTerrains) lines.Add($"terrain {t.name} {t.transform.position} {t.terrainData.size} active {t.isActiveAndEnabled} h {t.SampleHeight(lake.Centre) + t.transform.position.y}");
+            foreach (var r in lake.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.name.Contains("Water__") || r.name.Contains("Bed")) lines.Add($"{r.name} on {r.enabled}/{r.gameObject.activeInHierarchy} bounds {r.bounds.center} {r.bounds.size} mat {r.sharedMaterial?.shader?.name} verts {r.GetComponent<MeshFilter>().sharedMesh?.vertexCount}");
+            var cam = new GameObject("lake shot").AddComponent<Camera>();
+            cam.farClipPlane = 2000;
+            void Shot(string file, Vector3 eye)
+            {
+                cam.transform.position = eye; cam.transform.LookAt(lake.Centre);
+                var rt = new RenderTexture(1280, 720, 24); cam.targetTexture = rt; cam.Render();
+                RenderTexture.active = rt; var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); tex.Apply(); RenderTexture.active = null;
+                System.IO.File.WriteAllBytes("TestResults/playtest/" + file, tex.EncodeToPNG());
+                cam.targetTexture = null; Object.DestroyImmediate(rt); Object.DestroyImmediate(tex);
+            }
+            Shot("lake-top.png", lake.Centre + new Vector3(0, 190, -90));
+            Shot("lake-side.png", lake.Centre + new Vector3(110, 35, -60));
+            Object.DestroyImmediate(cam.gameObject);
+            return string.Join("\n", lines);
+        }
+
+        public static string WorldReport()
+        {
+            if (!Application.isPlaying) { EditorApplication.isPlaying = true; return "entering play, invoke again"; }
+            var g = TinyGiantProblems.Expedition.Instance; var f = g.creature.transform;
+            var t = Terrain.activeTerrain;
+            var lines = new System.Collections.Generic.List<string>();
+            lines.Add($"creature {f.position} fwd {f.forward} right {f.right} scale {f.lossyScale}");
+            lines.Add($"circle centre {f.position + f.right * 41}");
+            lines.Add($"terrain {t.transform.position} size {t.terrainData.size} res {t.terrainData.heightmapResolution}");
+            if (TinyGiantProblems.GuildHall.Root) lines.Add($"guild {TinyGiantProblems.GuildHall.Root.position}");
+            lines.Add($"extraction {g.extraction.position}");
+            var rs = g.creature.GetComponentsInChildren<SkinnedMeshRenderer>();
+            var bb = rs[0].bounds; foreach (var x in rs) bb.Encapsulate(x.bounds);
+            lines.Add($"creature bounds min {bb.min} max {bb.max}");
+            foreach (var l in t.terrainData.terrainLayers) lines.Add("layer " + (l ? l.name : "null"));
+            lines.Add($"details {t.terrainData.detailPrototypes.Length} trees {t.terrainData.treeInstanceCount} alpha {t.terrainData.alphamapResolution}");
+            lines.Add($"player {g.player.transform.position} cc {g.player.GetComponent<CharacterController>()?.height}");
+            var c = f.position + f.right * 41;
+            for (int a = 0; a < 360; a += 30)
+            {
+                var row = $"a{a}:";
+                for (int r = 50; r <= 150; r += 25)
+                {
+                    var p = c + Quaternion.Euler(0, a, 0) * Vector3.forward * r;
+                    row += $" r{r}={t.SampleHeight(p) + t.transform.position.y:0.0}";
+                }
+                lines.Add(row);
+            }
+            return string.Join(" | ", lines);
         }
     }
 }

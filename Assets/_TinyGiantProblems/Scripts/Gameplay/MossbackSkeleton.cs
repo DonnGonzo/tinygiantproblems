@@ -236,8 +236,7 @@ namespace TinyGiantProblems
                 var local=creature.transform.InverseTransformPoint(world);
                 world=creature.RoutePoint(planted,local);
             }
-            var terrain=Terrain.activeTerrain;
-            float ground=terrain ? terrain.SampleHeight(world)+terrain.transform.position.y : -5.5f;
+            float ground=CreatureFrame.GroundAt(world);
             float sole=walker ? walker.SoleHeight[leg] : .27f;
             world.y=ground+(sole+lift*.9f*amount)*creature.transform.lossyScale.y;
             var target=transform.InverseTransformPoint(world);

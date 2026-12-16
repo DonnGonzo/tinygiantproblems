@@ -34,6 +34,8 @@ namespace TinyGiantProblems
             if (!player.GetComponent<PlacementSystem>()) player.gameObject.AddComponent<PlacementSystem>().motor = player;
             if (!player.GetComponent<GameFeel>()) player.gameObject.AddComponent<GameFeel>();
             MapBoundary.Build(game);
+            BathLake.Build(game);
+            if (!game.GetComponent<BathDay>()) game.gameObject.AddComponent<BathDay>();
 
             var ui = new GameObject("Guild UI");
             ui.AddComponent<HotbarUI>();

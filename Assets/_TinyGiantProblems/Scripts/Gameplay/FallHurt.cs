@@ -39,7 +39,7 @@ namespace TinyGiantProblems
             bool recovered = motor.recoveries != lastRecoveries;
             lastRecoveries = motor.recoveries; lastPos = p;
             bool safe = !motor.Active || warped || recovered || motor.climbing || ClimbingClaw.IsClimbing(motor)
-                        || (abilities && abilities.Gliding) || (motor.tethered && motor.velocity.y > -6);
+                        || (abilities && abilities.Gliding) || (motor.tethered && motor.velocity.y > -6) || motor.swimming;
             if (safe || motor.grounded && wasGrounded) apex = p.y;
             else apex = Mathf.Max(apex, p.y);
 

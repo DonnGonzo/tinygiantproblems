@@ -10,6 +10,8 @@ namespace TinyGiantProblems
         Brush = 1, Vacuum = 2, Sprayer = 3, RopeLauncher = 4, Grabber = 5, Scanner = 6, SnackLauncher = 7, Glider = 8, Claw = 9,
         // Placeables: the Floating Platform goes on Mossback's back, the rest on a platform
         Platform = 10, SupplyCrate = 11, StaminaSpring = 12, RespawnBeacon = 13, ToolRack = 14,
+        // Bath Day: lent by the guild, and yours to keep
+        CabbageBalloon = 15,
         // Upgrades (owned, never placed in a slot)
         BigSack = 30, TurboBristles = 31,
         // Debris and finds (stackable, sold at the salvage station)
@@ -69,6 +71,8 @@ namespace TinyGiantProblems
             Placeable(ItemId.StaminaSpring, "Stamina Spring", "SS", "Platform kit. Stand close to refill claw stamina and grip fast.", 140, true, new Color(.45f, .85f, .75f), "treatment-bottle/treatment-bottle");
             Placeable(ItemId.RespawnBeacon, "Respawn Beacon", "RB", "Platform kit. The safety winch returns you here instead of the start.", 120, true, new Color(.98f, .85f, .45f), "extraction-beacon/beacon-clean");
             Placeable(ItemId.ToolRack, "Tool Rack", "TR", "Platform kit. Opens the Guild Tool Locker right where you work.", 180, true, new Color(.3f, .55f, .55f), "tool-case/tool-case");
+            Tool(ItemId.CabbageBalloon, "Cabbage Balloon", "CB", "Hold USE on Mossback's back and look where to go: he follows the cabbage anywhere. Let go and he wanders home.", CareTool.Hands, 0, false, new Color(.55f, .8f, .35f), "");
+            ShopOrder.Remove(defs[ItemId.CabbageBalloon]);
             Tool(ItemId.Glider, "Wind Glider", "GL", "Equip while falling to float down gently.", CareTool.Hands, 300, false, new Color(.72f, .9f, .55f), "glider/glider");
             Upgrade(ItemId.BigSack, "Big Debris Sack", "+S", "Debris stacks hold 32 instead of 16.", 100, new Color(.75f, .58f, .38f));
             Upgrade(ItemId.TurboBristles, "Turbo Bristles", "+T", "Brush and vacuum work 50% faster.", 220, new Color(.98f, .8f, .3f));

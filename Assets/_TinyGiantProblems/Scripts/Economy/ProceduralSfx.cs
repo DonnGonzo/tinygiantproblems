@@ -30,6 +30,44 @@ namespace TinyGiantProblems
         public static AudioClip Fanfare => fanfare ? fanfare : fanfare = Notes("fanfare", new[] { 523f, 659f, 784f, 1047f, 784f, 1047f }, .11f, .24f);
         public static AudioClip Thud => thud ? thud : thud = Noise("thud", .25f, .7f, 1, 60, 220);
 
+        // Bath Day.
+        static AudioClip splash, quack, whine, bell, gulp;
+        public static AudioClip Splash => splash ? splash : splash = Noise("splash", .7f, .75f, 1.5f, 2600, 300);
+        public static AudioClip Quack => quack ? quack : quack = Quacks("quack");
+        public static AudioClip Whine => whine ? whine : whine = Whimper("whine");
+        public static AudioClip Bell => bell ? bell : bell = Notes("bell", new[] { 1568f, 1175f }, .25f, .2f);
+        public static AudioClip Gulp => gulp ? gulp : gulp = Sweep("gulp", 420, 160, .16f, .45f);
+
+        // A nasal two-honk quack: a buzzy carrier with a falling pitch.
+        static AudioClip Quacks(string name)
+        {
+            float len = .42f; int n = (int)(len * Rate); var data = new float[n]; float phase = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float local = t < .2f ? t : t - .22f; float seg = t < .2f ? .18f : .2f;
+                if (local < 0 || local > seg) continue;
+                float f = Mathf.Lerp(t < .2f ? 520 : 470, 330, local / seg);
+                phase += 2 * Mathf.PI * f / Rate;
+                float buzz = Mathf.Sign(Mathf.Sin(phase)) * .6f + Mathf.Sin(phase * 3) * .3f;
+                data[i] = buzz * .22f * Env(local, seg) * (1 - local / seg * .5f);
+            }
+            return Make(name, data);
+        }
+        // A giant's low, wobbling whimper.
+        static AudioClip Whimper(string name)
+        {
+            float len = 1.3f; int n = (int)(len * Rate); var data = new float[n]; float phase = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float f = 150 + 70 * Mathf.Sin(t * 2.4f) * (1 - t / len) + 18 * Mathf.Sin(t * 31);
+                phase += 2 * Mathf.PI * f / Rate;
+                data[i] = (Mathf.Sin(phase) + .35f * Mathf.Sin(phase * 2) + .15f * Mathf.Sin(phase * 3)) * .3f * Env(t, len);
+            }
+            return Make(name, data);
+        }
+
         static float Env(float t, float len) => Mathf.Clamp01(t / .006f) * Mathf.Clamp01((len - t) / (len * .6f));
 
         static AudioClip Notes(string name, float[] freqs, float noteLen, float volume, bool square = false)

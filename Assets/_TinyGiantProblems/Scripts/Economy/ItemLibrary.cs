@@ -119,6 +119,7 @@ namespace TinyGiantProblems
         public static GameObject ItemVisual(ItemDef def, Transform parent, float worldSize)
         {
             if (def.IsJunk) { var junk = JunkArt.Build(def, parent, worldSize); if (junk) return junk; }
+            if (def.id == ItemId.CabbageBalloon) { var b = BathArt.Balloon(parent, worldSize); if (b) return b; }
             var go = Model(def.model, parent, worldSize);
             if (go) return go;
             var root = new GameObject(def.name);

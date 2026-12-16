@@ -14,6 +14,8 @@ namespace TinyGiantProblems
         public float grip = 100;
         public float grace;
         public bool braced, climbing, grounded, tethered;
+        public bool swimming;
+        public event System.Action<float> Splashed;   // entered the lake, with the downward speed
         // True while the Climbing Claw (not a harness rung) is holding on.
         public bool clawing;
         float pinned, swingT = -1;
@@ -151,6 +153,19 @@ namespace TinyGiantProblems
                 velocity.y = Mathf.Max(-t.maxFallSpeed, velocity.y - g * dt);
             }
 
+            // Bath lake: float with the head above water, swim slowly, splash on the way in.
+            float waterY = BathLake.WaterAt(transform.position);
+            bool wasSwimming = swimming;
+            swimming = !climbing && !float.IsNaN(waterY) && transform.position.y < waterY - .95f;
+            if (swimming)
+            {
+                if (!wasSwimming && velocity.y < -3) { BathLake.Splash(transform.position, Mathf.Clamp(-velocity.y / 6, .6f, 5)); Splashed?.Invoke(-velocity.y); }
+                float rise = (waterY - 1.15f - transform.position.y) * 2.6f;
+                velocity.y = Mathf.Lerp(velocity.y, rise, dt * (velocity.y < rise ? 5 : 3));
+                velocity.x = Mathf.MoveTowards(velocity.x, 0, 14 * dt); velocity.z = Mathf.MoveTowards(velocity.z, 0, 14 * dt);
+                lastGrounded = Time.time; tumbling = false;
+            }
+
             // Walking/running: smoothed toward the target with separate ramps
             // for speeding up, slowing down and steering in the air.
             Vector3 target;
@@ -159,6 +174,7 @@ namespace TinyGiantProblems
             {
                 bool sprint = !automate && GameInput.Sprint.IsPressed();
                 target = new Vector3(direction.x, 0, direction.z) * (sprint ? t.sprintSpeed : t.walkSpeed);
+                if (swimming) target *= .55f;
                 if (braced) target = Vector3.zero;
             }
             if (climbing) planarVelocity = target;
@@ -208,7 +224,7 @@ namespace TinyGiantProblems
                 model.rotation = Quaternion.RotateTowards(model.rotation, Quaternion.LookRotation(facing), t.turnSpeed * dt);
             model.localScale = new Vector3(1, braced ? .65f : 1, 1);
             if (support) { supportLocal = support.InverseTransformPoint(transform.position); supportLast = transform.position; }
-            if (transform.position.y < -6) Recover();
+            if (transform.position.y < BathLake.LostBelow(transform.position)) Recover();
             recoverHold = !automate && GameInput.Recover.IsPressed() ? recoverHold + dt : 0;
             if (recoverHold > 1) { Recover(); recoverHold = 0; }
             rope.enabled = tethered && tether;

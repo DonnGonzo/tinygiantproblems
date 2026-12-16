@@ -20,6 +20,8 @@ namespace TinyGiantProblems
         Scan,           // scanner pings
         Comfort,        // Mossback comfort % (current value, not sum)
         CollectDebris,  // debris pieces picked up
+        BathStep,       // Bath Day stage reached (subtype 0 lake, 1 deep water, 2 soaked, 3 shake survived, 4 back aboard)
+        ShooDuck,       // duck shooed off Mossback's back
     }
 
     public enum MessKind { Grime, Burr, Mite }
@@ -32,6 +34,8 @@ namespace TinyGiantProblems
         NoRescue,       // never used the safety winch
         NoSting,        // never stung by a Bramblemite
         AllTrinkets,    // found every hidden trinket
+        NoBolt,         // Bath Day: never let Mossback panic and bolt
+        SplashDown,     // Bath Day: land in the lake after the big shake
     }
 
     [Serializable]

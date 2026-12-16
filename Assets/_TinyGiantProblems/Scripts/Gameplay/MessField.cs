@@ -518,6 +518,9 @@ namespace TinyGiantProblems
             if (s.progress >= 1) Finish(s);
         }
 
+        // The bath washes a patch away, with the usual pop, reward and finds.
+        public void Wash(MessSpot s) { if (s && !s.Cleared) Finish(s); }
+
         void Finish(MessSpot s)
         {
             s.Clear();

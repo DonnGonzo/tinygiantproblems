@@ -99,20 +99,30 @@ namespace TinyGiantProblems
             player.Shake(.18f, 4f); // a low rumble you can feel while there is still time to brace
             Caption = Reaction == "SNEEZE" ? "[A huge inhale] Hold F / B to brace, or clip your tether!" : "[Low rumble, rustling fur] Hold F / B to brace!";
         }
+        // A scripted reaction with its own wind-up (Bath Day's big wet shake).
+        public void WarnBig(string reaction, float seconds)
+        {
+            reactionCount++;
+            Reaction = reaction; WarningRemaining = seconds; nextReaction = float.PositiveInfinity;
+            creature.GetComponent<MossbackMotion>()?.Warn("FULL-BODY SHAKE");
+            player.Shake(.25f, seconds);
+        }
         public void Impact()
         {
-            creature.GetComponent<MossbackMotion>()?.Impact(Reaction);
-            effects.PlayOneShot(Reaction == "SNEEZE" ? sneeze : shake, .75f);
+            bool unstoppable = Reaction == BathDay.BigShake;
+            creature.GetComponent<MossbackMotion>()?.Impact(unstoppable ? "FULL-BODY SHAKE" : Reaction);
+            effects.PlayOneShot(Reaction == "SNEEZE" ? sneeze : shake, unstoppable ? 1 : .75f);
             nextReaction=Random.Range(26f,43f)*reactionScale;
             creature.reactionPulse=1.2f;
             WarningRemaining = 0;
             // Only technicians actually standing on (or climbing) Mossback get thrown.
             bool onMossback = player.climbing || Physics.Raycast(player.transform.position + Vector3.up * .5f, Vector3.down, out var under, 2.5f, ~0, QueryTriggerInteraction.Ignore) && under.collider.transform.IsChildOf(creature.transform);
-            bool secure = player.braced || player.tethered || !onMossback;
+            bool secure = !onMossback || !unstoppable && (player.braced || player.tethered);
             if (secure) player.Shake(Reaction == "SNEEZE" ? .55f : .8f, .7f);
             if (secure && onMossback) GuildEconomy.Instance?.Report(TaskKind.BraceReaction);
             else player.Launch(ReactionThrow(Reaction));
-            Caption = !onMossback ? "[Distant rumble] Mossback "+(Reaction == "SNEEZE" ? "sneezes" : "shakes")+" out in the meadow." : secure ? "[Secure!] Nice bracing. Back to work." : Reaction == "SNEEZE" ? "[AAAH-CHOO!] Blasted off the back! Brace (F) when Mossback inhales." : "[Whoooosh!] Shaken loose! Brace (F) when the fur starts to rumble.";
+            if (unstoppable) { player.tethered = false; player.Shake(1.1f, 1.4f); }
+            Caption = unstoppable ? (onMossback ? "[FWOOSH-FWOOSH-FWOOSH!] The whole crew goes flying in a cloud of bathwater!" : "[FWOOSH!] He shakes off a lake's worth of water. Everyone's soaked.") : !onMossback ? "[Distant rumble] Mossback "+(Reaction == "SNEEZE" ? "sneezes" : "shakes")+" out in the meadow." : secure ? "[Secure!] Nice bracing. Back to work." : Reaction == "SNEEZE" ? "[AAAH-CHOO!] Blasted off the back! Brace (F) when Mossback inhales." : "[Whoooosh!] Shaken loose! Brace (F) when the fur starts to rumble.";
             ReactionImpact?.Invoke(Reaction);
             Reaction = "";
             Irritation = Mathf.Max(0, Irritation - 10);
@@ -133,6 +143,13 @@ namespace TinyGiantProblems
                 float power = Mathf.Lerp(13, 24, nearHead);
                 var forward = frame.forward;
                 return (outward * .55f + forward * .45f * nearHead).normalized * power + Vector3.up * Mathf.Lerp(9, 13, nearHead);
+            }
+            if (reaction == BathDay.BigShake && BathLake.Instance)
+            {
+                // Flung high, and mostly toward the lake behind him.
+                var lake = BathLake.Instance.Centre - player.transform.position; lake.y = 0;
+                var toward = (lake.normalized * .75f + outward * .25f).normalized;
+                return toward * Random.Range(22f, 27f) + Vector3.up * Random.Range(14f, 17f);
             }
             return outward * Random.Range(15f, 20f) + Vector3.up * Random.Range(10f, 13f) + frame.forward * Random.Range(-3f, 3f);
         }

@@ -349,6 +349,131 @@ namespace TinyGiantProblems
             Finished?.Invoke();
         }
 
+        // ---- Bath Day: the whole set piece, driven like a player would ----
+        public void RunBath() => StartCoroutine(BathRoute());
+
+        IEnumerator BathRoute()
+        {
+            Status = "Running"; checks.Clear(); errors = 0;
+            Application.logMessageReceived += OnLog;
+            Directory.CreateDirectory(Folder);
+            var g = Expedition.Instance; var p = g.player; var econ = GuildEconomy.Instance; var missions = MissionManager.Instance;
+            var lake = BathLake.Instance; var bath = BathDay.Instance; var frame = g.creature;
+            econ.ResetProgress();
+            var def = MissionCatalog.Instance.Get(BathDay.MissionId);
+            Check(def != null, "Bath Day mission is on the board");
+            Check(lake && lake.Jetty && CreatureFrame.GroundAt(lake.Centre) < lake.WaterY - 9, $"Lake carved into the meadow (bed {(lake ? CreatureFrame.GroundAt(lake.Centre) : 0):0.0}, water {(lake ? lake.WaterY : 0):0.0})");
+            if (def == null || !lake || !bath) { Finish("bath-report.txt"); yield break; }
+            missions.ForceSelect(def);
+            g.Begin(); p.automate = true;
+            yield return new WaitForSeconds(1);
+            Check(bath.stage == BathDay.Stage.Lead && econ.Inventory.Has(ItemId.CabbageBalloon), "Bath Day starts at Lead with the Cabbage Balloon in the bag");
+            var c = lake.Centre; var toLake = c - frame.GroundPosition; toLake.y = 0;
+            Render("20-bath-lake", c - toLake.normalized * 150 + Vector3.up * 70, c);
+
+            // Lead him with the balloon: look at the middle of the lake and hold USE.
+            Select(econ, ItemId.CabbageBalloon);
+            void LookAt(Vector3 target) { var d = target - p.transform.position; p.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; p.pitch = 12; }
+            float start = frame.Distance; float until = Time.time + 90; bool shot = false;
+            while (bath.stage == BathDay.Stage.Lead && Time.time < until)
+            {
+                LookAt(c); p.UseOverride = true;
+                if (!shot && Time.time > until - 80) { yield return new WaitForSeconds(4); shot = true; ToolShot("21-balloon-lead"); Side("21b-balloon-front", 35, 95, 30); }
+                yield return null;
+            }
+            Check(bath.stage == BathDay.Stage.Wade, $"The cabbage balloon leads him to the lake (stage {bath.stage}, walked {frame.Distance - start:0} m)");
+
+            // Coax him in: lure until he panics a bit, brush him calm, repeat. Shoo ducks.
+            until = Time.time + 150; bool duckShot = false, wadeShot = false; float minU = 9;
+            while (bath.stage == BathDay.Stage.Wade && Time.time < until)
+            {
+                var ducks = FindObjectsByType<BathDuck>(FindObjectsSortMode.None);
+                foreach (var d in ducks)
+                {
+                    if (d.Gone) continue;
+                    if (!duckShot && (d.transform.position - frame.transform.position).sqrMagnitude < 200 * 200 && d.Landed && Time.time - lastDuckLand(d) > 0) { duckShot = true; var at = d.transform.position; Render("23-duck-on-back", at + frame.transform.right * 4 + Vector3.up * 2.5f, at + Vector3.up * .4f); }
+                    if (duckShot) d.Shoo();
+                }
+                if (bath.Panic > 62 || bath.Bolting)
+                {
+                    Select(econ, ItemId.Brush); p.UseOverride = true;
+                    while ((bath.Panic > 15 || bath.Bolting) && Time.time < until) { yield return null; }
+                    Check(bath.Brushing || bath.Panic <= 15, $"Brushing his back calms him (panic {bath.Panic:0})");
+                    Select(econ, ItemId.CabbageBalloon);
+                }
+                LookAt(c); p.UseOverride = true;
+                minU = Mathf.Min(minU, lake.U(frame.GroundPosition));
+                if (!wadeShot && lake.U(frame.GroundPosition) < .7f) { wadeShot = true; Side("22-wading-in", -60, 120, 25); }
+                yield return null;
+            }
+            Check(bath.stage == BathDay.Stage.Soak, $"Coaxed into the deep water (stage {bath.stage}, closest u {minU:0.00}, panic {bath.Panic:0}, bolted {bath.Bolted})");
+            p.UseOverride = false;
+            yield return new WaitForSeconds(2.5f);
+            Side("24-soak", -70, 120, 22);
+            Render("24b-soak-top", frame.GroundPosition + Vector3.up * 160 - frame.Forward * 60, frame.GroundPosition);
+            Check(lake.transform.position == Vector3.zero && lake.U(frame.GroundPosition) < .5f, $"The lake stays put while he soaks in the middle of it (u {lake.U(frame.GroundPosition):0.00})");
+
+            // Soak, brushing him the whole time.
+            Select(econ, ItemId.Brush); p.UseOverride = true;
+            Time.timeScale = 2;
+            until = Time.time + 60;
+            while (bath.stage == BathDay.Stage.Soak && Time.time < until)
+            {
+                foreach (var d in FindObjectsByType<BathDuck>(FindObjectsSortMode.None)) if (!d.Gone) d.Shoo();
+                yield return null;
+            }
+            Time.timeScale = 1;
+            p.UseOverride = false;
+            Check(bath.stage == BathDay.Stage.WadeOut || bath.stage == BathDay.Stage.Shake, $"He soaks until clean, then wades out (stage {bath.stage}, wet {bath.Wet:0.00})");
+
+            // The big wet shake.
+            int launches = p.launches;
+            until = Time.time + 60;
+            bool sprayShot = false;
+            while ((bath.stage == BathDay.Stage.WadeOut || bath.stage == BathDay.Stage.Shake) && Time.time < until)
+            {
+                if (!sprayShot && bath.stage == BathDay.Stage.Shake && g.WarningRemaining <= 0 && p.launches > launches)
+                {
+                    sprayShot = true; yield return new WaitForSeconds(.35f);
+                    Side("25-big-wet-shake", 180, 130, 30);
+                }
+                yield return null;
+            }
+            Check(p.launches > launches, "The big wet shake throws you off even if you hold on");
+            Check(bath.stage == BathDay.Stage.Climb, $"Survived the shake and landed (stage {bath.stage}, splashdown {bath.SplashedDown})");
+            yield return new WaitForSeconds(1.5f);
+            Side("26-poofy", 150, 120, 25);
+            if (p.swimming) Capture("27-swimming");
+
+            // Back aboard with the safety winch, then he wanders home.
+            p.Recover();
+            yield return new WaitForSeconds(1.5f);
+            Check(bath.stage == BathDay.Stage.Done && missions.MainComplete, $"Back aboard: every Bath Day objective done (stage {bath.stage}, main {missions.MainComplete})");
+            yield return new WaitForSeconds(6);
+            Check(frame.Pace > .5f && !frame.Lure.HasValue, "After his bath he walks home to his loop");
+            p.automate = false;
+            Finish("bath-report.txt");
+        }
+        static float lastDuckLand(BathDuck d) => 0;
+        // A wide shot of Mossback: yaw is measured from his heading, distance and height in metres.
+        void Side(string name, float yaw, float distance, float height)
+        {
+            var f = Expedition.Instance.creature;
+            var centre = f.GroundPosition + Vector3.up * 22;
+            var dir = Quaternion.Euler(0, yaw, 0) * f.Forward;
+            Render(name, centre + dir * distance + Vector3.up * height, centre);
+        }
+
+        void Finish(string file)
+        {
+            Time.timeScale = 1;
+            Check(errors == 0, $"No errors or exceptions logged ({errors})");
+            Application.logMessageReceived -= OnLog;
+            File.WriteAllLines(Folder + "/" + file, checks);
+            Status = checks.Exists(x => !x.StartsWith("PASS")) ? "FAILED" : "PASSED";
+            Finished?.Invoke();
+        }
+
         // ---- Guild Hall routes: every traversal path in Docs/GuildHouse-Layout.md ----
         public void RunHall() => StartCoroutine(HallRoutes());
 

@@ -12,7 +12,7 @@ namespace TinyGiantProblems
     public sealed class CrewSession : MonoBehaviour
     {
         [Serializable] public class Pose { public ulong id; public Vector3 position; public float yaw; public int tool; public bool braced, tethered; public int job=-1; public bool extract; }
-        [Serializable] public class Snapshot { public Pose[] crew; public float[] progress; public float comfort, irritation, elapsed, clock, warning; public int phase, epoch; public string reaction; }
+        [Serializable] public class Snapshot { public Pose[] crew; public float[] progress; public float comfort, irritation, elapsed, clock, warning; public int phase, epoch; public string reaction; public float[] route; }
         NetworkManager manager;
         UnityTransport transport;
         Expedition game;
@@ -108,7 +108,7 @@ namespace TinyGiantProblems
             if(Host)
             {
                 poses[manager.LocalClientId]=pose;
-                var snapshot=new Snapshot { crew=poses.Values.ToArray(), progress=game.jobs.Select(j=>j.state.Progress).ToArray(), comfort=game.Comfort,irritation=game.Irritation,elapsed=game.Elapsed,clock=game.creature.clock,warning=game.WarningRemaining,reaction=game.Reaction,phase=(int)game.Phase,epoch=epoch };
+                var snapshot=new Snapshot { crew=poses.Values.ToArray(), progress=game.jobs.Select(j=>j.state.Progress).ToArray(), comfort=game.Comfort,irritation=game.Irritation,elapsed=game.Elapsed,clock=game.creature.clock,warning=game.WarningRemaining,reaction=game.Reaction,phase=(int)game.Phase,epoch=epoch,route=game.creature.RouteState() };
                 foreach(var id in manager.ConnectedClientsIds) if(id!=manager.LocalClientId) Send("tgp.world",id,snapshot);
                 hud.NetworkStatus="Crew "+manager.ConnectedClientsIds.Count+" / 4 · host";
             }
@@ -138,7 +138,7 @@ namespace TinyGiantProblems
             if(receivedEpoch!=s.epoch) { receivedEpoch=s.epoch; game.Begin(true); }
             if(s.warning>0 && game.WarningRemaining<=0) { game.creature.GetComponent<MossbackMotion>()?.Warn(s.reaction,4-s.warning); game.Caption="[Creature warning] Hold F / B to brace!"; }
             if(s.warning<=0 && game.WarningRemaining>0) game.Impact();
-            game.Comfort=s.comfort; game.Irritation=s.irritation; game.Elapsed=s.elapsed; game.creature.clock=s.clock; game.WarningRemaining=s.warning; game.Reaction=s.reaction;
+            game.Comfort=s.comfort; game.Irritation=s.irritation; game.Elapsed=s.elapsed; game.creature.clock=s.clock; game.WarningRemaining=s.warning; game.Reaction=s.reaction; game.creature.ApplyRouteState(s.route);
             for(int i=0;i<s.progress.Length;i++)
             {
                 if(s.progress[i]>=1 && !game.jobs[i].state.Complete) { game.effects.PlayOneShot(game.complete,.8f); game.Caption="Care complete: "+game.jobs[i].title; }

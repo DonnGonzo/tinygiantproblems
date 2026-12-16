@@ -12,7 +12,7 @@ namespace TinyGiantProblems
         const int Layer = 31;
         static readonly Dictionary<ItemId, Sprite> cache = new Dictionary<ItemId, Sprite>();
 
-        public static bool HasPicture(ItemDef def) => def != null && (!string.IsNullOrEmpty(def.model) || def.id == ItemId.GuildBadge || def.IsJunk);
+        public static bool HasPicture(ItemDef def) => def != null && (!string.IsNullOrEmpty(def.model) || def.id == ItemId.GuildBadge || def.IsJunk || def.id == ItemId.CabbageBalloon);
 
         public static Sprite Get(ItemDef def)
         {

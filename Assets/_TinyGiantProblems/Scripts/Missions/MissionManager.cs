@@ -67,6 +67,8 @@ namespace TinyGiantProblems
             foreach (var m in c.missions) if (m && IsUnlocked(m)) return m;
             return null;
         }
+        // Playtests jump straight to a mission, locked or not.
+        public void ForceSelect(MissionDef m) { if (m) Selected = m; }
         public void Select(MissionDef m) { if (m && IsUnlocked(m)) { Selected = m; save.selected = m.id; Save(); } }
 
         // ---- run ----
@@ -142,6 +144,8 @@ namespace TinyGiantProblems
                 case ChallengeKind.NoRescue: return p.recoveries > rescuesAtStart;
                 case ChallengeKind.NoSting: return p.stings > stingsAtStart;
                 case ChallengeKind.AllTrinkets: return atFinish && TrinketsLeft() > 0;
+                case ChallengeKind.NoBolt: return BathDay.Instance && BathDay.Instance.Bolted;
+                case ChallengeKind.SplashDown: return atFinish && !(BathDay.Instance && BathDay.Instance.SplashedDown);
             }
             return false;
         }
@@ -159,6 +163,7 @@ namespace TinyGiantProblems
             if (challengeFailed[i]) return "<color=#FF7366>failed</color>";
             if (c.kind == ChallengeKind.TimeLimit) { float left = Mathf.Max(0, c.seconds - game.Elapsed); return $"{(int)left / 60}:{(int)left % 60:00} left"; }
             if (c.kind == ChallengeKind.AllTrinkets) return TrinketsLeft() + " left";
+            if (c.kind == ChallengeKind.SplashDown) return BathDay.Instance && BathDay.Instance.SplashedDown ? "<color=#86D8A0>done!</color>" : "after the shake";
             return "on track";
         }
 
