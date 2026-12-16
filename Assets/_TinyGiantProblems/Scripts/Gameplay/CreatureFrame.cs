@@ -15,6 +15,8 @@ namespace TinyGiantProblems
         public const float Stride=12f;
         // Tightest turn he will make, in degrees per metre walked (about an 18 m radius).
         const float MaxTurn=3.2f;
+        // Following a lure he will turn harder, about a 12 m radius.
+        const float LureTurn=4.8f;
         public float Distance {get; private set;}
         public float Pace {get; private set;}
 
@@ -101,8 +103,12 @@ namespace TinyGiantProblems
         {
             var v=target-pos;float ld=v.magnitude;
             if(ld<.5f) return 0;
-            float alpha=Mathf.DeltaAngle(yaw,Mathf.Atan2(v.x,v.y)*Mathf.Rad2Deg)*Mathf.Deg2Rad;
-            return Mathf.Clamp(2*Mathf.Sin(alpha)/ld*Mathf.Rad2Deg,-MaxTurn,MaxTurn);
+            float max=Lure.HasValue?LureTurn:MaxTurn;
+            float alpha=Mathf.DeltaAngle(yaw,Mathf.Atan2(v.x,v.y)*Mathf.Rad2Deg);
+            // Well off to the side or behind him: swing round as tightly as he can.
+            // (Pure pursuit alone barely turns for a target straight behind.)
+            if(Mathf.Abs(alpha)>25) return Mathf.Sign(alpha)*max;
+            return Mathf.Clamp(2*Mathf.Sin(alpha*Mathf.Deg2Rad)/ld*Mathf.Rad2Deg,-max,max);
         }
         Vector2 LoopTarget()
         {
@@ -119,7 +125,7 @@ namespace TinyGiantProblems
             var target=Lure.HasValue?new Vector2(Lure.Value.x,Lure.Value.z):LoopTarget();
             float want=PursuitTurn(target);
             // He leans into a new heading rather than snapping to it.
-            turn=Mathf.MoveTowards(turn,want,ds*.35f);
+            turn=Mathf.MoveTowards(turn,want,ds*(Lure.HasValue?.8f:.35f));
             if(track.Count==0||Distance-track[track.Count-1].d>=.5f) track.Add(new Sample{d=Distance,p=pos,yaw=yaw});
             // Keep about 60 m of walked track: plenty for the trailing feet.
             int drop=0;while(drop<track.Count-2&&Distance-track[drop+1].d>60) drop++;

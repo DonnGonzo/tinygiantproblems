@@ -485,7 +485,7 @@ namespace TinyGiantProblems
             {
                 var look = p.orbitCamera ? p.orbitCamera.transform.forward : p.model.forward;
                 look.y = 0; if (look.sqrMagnitude < .01f) look = creature.Forward; look.Normalize();
-                creature.Lure = creature.GroundPosition + look * 90;
+                creature.Lure = creature.GroundPosition + look * 45;
                 creature.PaceTarget = 1; creature.SpeedScale = 1; lureOwned = false;
             }
             else if (!lureOwned && creature.Lure.HasValue && !Bolting)

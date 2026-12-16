@@ -374,7 +374,17 @@ namespace TinyGiantProblems
             // Lead him with the balloon: look at the middle of the lake and hold USE.
             Select(econ, ItemId.CabbageBalloon);
             void LookAt(Vector3 target) { var d = target - p.transform.position; p.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; p.pitch = 12; }
-            float start = frame.Distance; float until = Time.time + 90; bool shot = false;
+            // He follows where you look, even straight behind him.
+            {
+                Select(econ, ItemId.CabbageBalloon);
+                var behind = frame.GroundPosition - frame.Forward * 200;
+                float yaw0 = Mathf.Atan2(frame.Forward.x, frame.Forward.z) * Mathf.Rad2Deg;
+                float t0 = Time.time;
+                while (Time.time < t0 + 30) { var d = behind - p.transform.position; p.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; p.pitch = 12; p.UseOverride = true; yield return null; }
+                float turned = Mathf.Abs(Mathf.DeltaAngle(yaw0, Mathf.Atan2(frame.Forward.x, frame.Forward.z) * Mathf.Rad2Deg));
+                Check(turned > 120, $"Pointing the balloon behind him turns him round ({turned:0} degrees in 30 s)");
+            }
+            float start = frame.Distance; float until = Time.time + 120; bool shot = false;
             while (bath.stage == BathDay.Stage.Lead && Time.time < until)
             {
                 LookAt(c); p.UseOverride = true;
