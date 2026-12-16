@@ -290,8 +290,9 @@ namespace TinyGiantProblems
             }
             var giant = g.creature.GetComponentInChildren<MossbackSkeleton>();
             var skin = System.Array.Find(g.creature.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.sharedMesh && r.sharedMesh.name == "Mossback skin");
-            Check(skin && skin.sharedMesh.vertexCount > 50000 && skin.bones.Length == 21,
-                "Blender Mossback skin loaded and skinned to all 21 joints");
+            var walker = g.creature.GetComponentInChildren<MossbackWalker>();
+            Check(skin && skin.sharedMesh.vertexCount > 50000 && skin.bones.Length > 60 && walker && walker.Fur && walker.FurJoints.Length > 30 && walker.EyeL,
+                $"Blender Mossback v2 loaded: skin, {(walker && walker.Fur ? walker.Fur.sharedMesh.vertexCount : 0)}-vertex fur, eyes and {(walker ? walker.FurJoints.Length : 0)} fur springs");
             var tail = giant.joints[8].localRotation;
             float swing = 0;
             float observeUntil = Time.time + 2.5f;

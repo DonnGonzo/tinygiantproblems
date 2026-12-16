@@ -34,6 +34,61 @@ namespace TinyGiantProblems.Editor
             model.addCollider = false;
         }
     
+        // Mossback v2 textures (Tools/blender/mb2_*.py).
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.Contains("/Art/MossbackBlender/MossbackV2_")) return;
+            var t = (TextureImporter)assetImporter;
+            bool normal = assetPath.EndsWith("_Normal.png");
+            t.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            t.sRGBTexture = !normal;
+            t.mipmapEnabled = true;
+            t.anisoLevel = 4;
+            t.alphaSource = TextureImporterAlphaSource.None;
+            if (assetPath.EndsWith("_Fur.png"))
+            {
+                t.maxTextureSize = 512; t.wrapMode = TextureWrapMode.Clamp;
+                t.textureCompression = TextureImporterCompression.Uncompressed;
+                t.mipMapsPreserveCoverage = false;
+            }
+            else if (assetPath.EndsWith("_Eye.png")) { t.maxTextureSize = 512; t.wrapMode = TextureWrapMode.Clamp; t.textureCompression = TextureImporterCompression.CompressedHQ; }
+            else { t.maxTextureSize = 4096; t.textureCompression = TextureImporterCompression.CompressedHQ; }
+        }
+
+        // Points the Mossback materials at the v2 textures and creates the fur and eye materials.
+        [MenuItem("Tiny Giant Problems/Art/Set Up Mossback Materials")]
+        public static string SetupMossbackMaterials()
+        {
+            const string art = "Assets/_TinyGiantProblems/Art/MossbackBlender/";
+            const string res = "Assets/_TinyGiantProblems/Resources/MossbackArt/";
+            Texture2D Tex(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(art + n + ".png");
+            var skin = AssetDatabase.LoadAssetAtPath<Material>(res + "MossbackSkin.mat");
+            if (!skin) return "MossbackSkin.mat missing";
+            Material Make(string name)
+            {
+                var m = AssetDatabase.LoadAssetAtPath<Material>(res + name + ".mat");
+                if (!m) { m = new Material(skin.shader); AssetDatabase.CreateAsset(m, res + name + ".mat"); }
+                return m;
+            }
+            void Set(Material m, Texture2D baseMap, Texture2D normal, float smooth)
+            {
+                m.SetTexture("_BaseMap", baseMap); m.SetTexture("_MainTex", baseMap);
+                m.SetColor("_BaseColor", Color.white); m.SetColor("_Color", Color.white);
+                m.SetTexture("_BumpMap", normal); m.SetFloat("_BumpScale", 1);
+                if (normal) m.EnableKeyword("_NORMALMAP"); else m.DisableKeyword("_NORMALMAP");
+                m.SetTexture("_MetallicGlossMap", null); m.DisableKeyword("_METALLICSPECGLOSSMAP");
+                m.SetTexture("_OcclusionMap", null); m.DisableKeyword("_OCCLUSIONMAP");
+                m.SetFloat("_Metallic", 0); m.SetFloat("_Smoothness", smooth); m.SetFloat("_Glossiness", smooth);
+                m.SetFloat("_Cull", 2);
+                EditorUtility.SetDirty(m);
+            }
+            Set(skin, Tex("MossbackV2_Color"), Tex("MossbackV2_Normal"), .22f);
+            Set(Make("MossbackFur"), Tex("MossbackV2_Fur"), null, .18f);
+            Set(Make("MossbackEyes"), Tex("MossbackV2_Eye"), null, .9f);
+            AssetDatabase.SaveAssets();
+            return "materials ready";
+        }
+
         // World-space bounds of every mesh in a Resources model, for pipeline checks.
         public static string BoundsReport(string key)
         {
@@ -65,6 +120,67 @@ namespace TinyGiantProblems.Editor
             var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/_TinyGiantProblems/Resources/MossbackArt/Mossback.fbx").OfType<AnimationClip>().Select(c => c.name + ":" + c.length.ToString("0.00"));
             lines.Add("clips " + string.Join(", ", clips));
             return string.Join(" | ", lines);
+        }
+    
+        // Play mode only: where each foot's sole sits relative to the ground under it.
+        public static string FootReport()
+        {
+            if (!Application.isPlaying) { EditorApplication.isPlaying = true; return "entering play, invoke again"; }
+            var rig = Object.FindFirstObjectByType<TinyGiantProblems.MossbackSkeleton>();
+            if (!rig) return "no rig";
+            var baked = new Mesh(); rig.body.BakeMesh(baked, true);
+            var verts = baked.vertices; var tr = rig.body.transform;
+            var terrain = Terrain.activeTerrain;
+            var lines = new System.Collections.Generic.List<string>();
+            lines.Add($"pace {rig.creature.Pace:0.00} scale {rig.creature.transform.lossyScale.y:0.00}");
+            for (int leg = 0; leg < 4; leg++)
+            {
+                var foot = rig.joints[11 + leg * 3];
+                float ground = terrain.SampleHeight(foot.position) + terrain.transform.position.y;
+                float low = float.MaxValue;
+                foreach (var v in verts)
+                {
+                    var w = tr.TransformPoint(v);
+                    var d = w - foot.position; d.y = 0;
+                    if (d.magnitude < 6) low = Mathf.Min(low, w.y);
+                }
+                lines.Add($"{foot.name} joint {foot.position.y - ground:0.00} above ground, sole {low - ground:0.00} above ground");
+            }
+            Object.Destroy(baked);
+            return string.Join(" | ", lines);
+        }
+    
+        // Play mode only: renders the Mossback from a few angles to TestResults/mossback/.
+        public static string CreatureShots()
+        {
+            if (!Application.isPlaying) { EditorApplication.isPlaying = true; return "entering play, invoke again"; }
+            var rig = Object.FindFirstObjectByType<TinyGiantProblems.MossbackSkeleton>();
+            if (!rig) return "no rig";
+            var frame = rig.creature.transform;
+            var dir = System.IO.Path.GetFullPath("TestResults/mossback"); System.IO.Directory.CreateDirectory(dir);
+            var go = new GameObject("Shot camera"); var cam = go.AddComponent<Camera>();
+            cam.fieldOfView = 40; cam.farClipPlane = 3000; cam.nearClipPlane = .3f;
+            var rt = new RenderTexture(1400, 1000, 24); cam.targetTexture = rt;
+            var views = new (string, Vector3, Vector3)[]
+            {
+                ("front", new Vector3(-30, 14, 46), new Vector3(0, 4, 2)),
+                ("side", new Vector3(62, 6, -2), new Vector3(0, 3.5f, 0)),
+                ("face", new Vector3(-7, 11, 34), new Vector3(0, 8.5f, 14)),
+                ("back", new Vector3(34, 22, -40), new Vector3(0, 4, -2)),
+                ("feet", new Vector3(40, -3, 4), new Vector3(0, -3.5f, 0)),
+                ("feet2", new Vector3(-40, -3, 4), new Vector3(0, -3.5f, 0)),
+            };
+            var tex = new Texture2D(1400, 1000, TextureFormat.RGB24, false);
+            foreach (var (name, eye, look) in views)
+            {
+                go.transform.position = frame.TransformPoint(eye);
+                go.transform.rotation = Quaternion.LookRotation(frame.TransformPoint(look) - go.transform.position, frame.up);
+                cam.Render();
+                RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, 1400, 1000), 0, 0); tex.Apply(); RenderTexture.active = null;
+                System.IO.File.WriteAllBytes(dir + "/" + name + ".png", tex.EncodeToPNG());
+            }
+            Object.Destroy(tex); cam.targetTexture = null; Object.Destroy(rt); Object.Destroy(go);
+            return "shots in " + dir;
         }
     }
 }

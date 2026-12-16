@@ -19,7 +19,12 @@ namespace TinyGiantProblems
         Mesh meadow;
         float thanksAt = -10, attention = 1, lastClock;
         int previousJobs;
-        void Awake() => gameObject.AddComponent<MossbackWalker>().Install(this);
+        MossbackWalker walker;
+        void Awake()
+        {
+            walker = gameObject.AddComponent<MossbackWalker>();
+            if (walker.Install(this)) gameObject.AddComponent<MossbackFurSim>();
+        }
         void Start()
         {
             var game = Expedition.Instance;
@@ -84,7 +89,7 @@ namespace TinyGiantProblems
             joints[2].localRotation=Quaternion.Euler(Mathf.Sin(t*.57f+.5f)*1.8f*a,Mathf.Sin(t*.31f+1)*3.5f*a,Mathf.Sin(t*.39f)*.7f*a);
             var jawAxis=Vector3.right;
             float chewing=(.5f+.5f*Mathf.Sin(t*2.5f))*(.4f+.6f*Mathf.Pow(.5f+.5f*Mathf.Sin(t*.23f),2));
-            joints[3].localRotation=Quaternion.AngleAxis((1+chewing*3.5f)*a,jawAxis);
+            joints[3].localRotation=Quaternion.AngleAxis(chewing*2.2f*a,jawAxis);
             joints[4].localRotation=Quaternion.Euler(0,0,(Mathf.Sin(t*.9f)*2+EarFlick(t,0)*12+alert*4)*a);
             joints[5].localRotation=Quaternion.Euler(0,0,-(Mathf.Sin(t*.85f+1)*2+EarFlick(t,4)*12+alert*4)*a);
             joints[6].localRotation=Quaternion.Euler(Mathf.Sin(t*.45f)*3*a,Mathf.Sin(t*.6f)*5*a,0);
@@ -94,7 +99,9 @@ namespace TinyGiantProblems
             {
                 joints[1].localRotation=Quaternion.AngleAxis(motion.neckYaw*a,Vector3.up)*Quaternion.AngleAxis(motion.neckNod*a,jawAxis);
                 joints[2].localRotation=Quaternion.AngleAxis(motion.headYaw*a,Vector3.up)*Quaternion.AngleAxis(motion.headNod*a,jawAxis)*Quaternion.AngleAxis(motion.headRoll*a,Vector3.forward);
-                joints[3].localRotation=Quaternion.AngleAxis(motion.jawOpen*a,jawAxis);
+                // jawOpen idles around 1-4 and reaches 7-8 in the sneeze; the real mouth opens wider.
+                float j=motion.jawOpen;
+                joints[3].localRotation=Quaternion.AngleAxis((j<4?Mathf.Max(0,j-3)*1.2f:1.2f+(j-4)*4.5f)*a,jawAxis);
                 joints[4].localRotation*=Quaternion.Euler(0,0,motion.earFlap*a);
                 joints[5].localRotation*=Quaternion.Euler(0,0,-motion.earFlap*a);
                 joints[6].localRotation*=Quaternion.Euler(0,motion.tailWhip*.25f*a,0);
@@ -106,6 +113,69 @@ namespace TinyGiantProblems
             joints[1].localRotation*=Quaternion.Euler(2.6f*creature.Pace*Mathf.Sin(beat*2-.5f),0,0);
             joints[2].localRotation*=Quaternion.Euler(1.5f*creature.Pace*Mathf.Sin(beat*2-1),0,0);
             for(int leg=0;leg<4;leg++) PoseLeg(leg,t,a);
+            if (Application.isPlaying) Face(t, a);
+        }
+
+        // ---- eyes, lids and mouth -------------------------------------------------------
+        Vector2 gaze, gazeTarget;
+        float nextSaccade, nextBlink = 2, blinkStart = -10, nextYawn = 40, yawnStart = -100;
+        bool doubleBlink;
+        void Face(float t, float a)
+        {
+            if (!walker || !walker.EyeL) return;
+            var head = joints[2];
+            float now = creature.clock;
+            // Where to look: the technician when close and in front, otherwise wander.
+            var game = Expedition.Instance;
+            bool watching = false;
+            if (game && game.player)
+            {
+                var target = game.player.transform.position + Vector3.up * 1.2f;
+                var local = head.InverseTransformPoint(target);
+                float dist = (target - head.position).magnitude / creature.transform.lossyScale.y;
+                if (local.z > 2 && dist < 26)
+                {
+                    float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                    float pitch = -Mathf.Atan2(local.y - 1.5f, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
+                    gazeTarget = new Vector2(Mathf.Clamp(yaw, -26, 26), Mathf.Clamp(pitch, -16, 18));
+                    watching = true;
+                }
+            }
+            if (!watching && now >= nextSaccade)
+            {
+                gazeTarget = new Vector2(Random.Range(-16f, 16f), Random.Range(-6f, 8f));
+                nextSaccade = now + Random.Range(1.2f, 3.8f);
+            }
+            if (now < nextSaccade - 10) nextSaccade = now;   // clock was reset
+            gaze = Vector2.MoveTowards(gaze, gazeTarget, Time.deltaTime * 160);
+            // Blinks every few seconds, sometimes twice; the lids droop while resting.
+            if (now < blinkStart) { blinkStart = -10; nextBlink = now + 2; }
+            if (now >= nextBlink)
+            {
+                blinkStart = now;
+                doubleBlink = Random.value < .2f;
+                nextBlink = now + (doubleBlink ? .38f : Random.Range(2.6f, 6.5f));
+            }
+            float b = now - blinkStart;
+            float blink = b < .07f ? b / .07f : b < .19f ? 1 - (b - .07f) / .12f : 0;
+            // An occasional big yawn: mouth wide open, eyes squeezed, head up.
+            if (now < yawnStart) { yawnStart = -100; nextYawn = now + 40; }
+            if (now >= nextYawn && attention > .9f) { yawnStart = now; nextYawn = now + Random.Range(45f, 80f); }
+            float y = now - yawnStart;
+            float yawn = y < 0 || y > 3.4f ? 0 : Mathf.SmoothStep(0, 1, Mathf.Min(y / 1.1f, (3.4f - y) / .9f, 1));
+            float happy = Envelope(creature.clock - thanksAt, 4.6f, .85f);
+            float sneezeSquint = motion ? Mathf.Clamp01((motion.jawOpen - 4) / 3) : 0;
+            float lid = Mathf.Max(blink, yawn * .85f, sneezeSquint * .8f, happy * .35f) * 58;
+            float lidRest = 4 + 6 * (1 - attention);    // a little sleepy when distracted
+            var right = Vector3.right;
+            walker.LidL.localRotation = walker.LidR.localRotation = Quaternion.AngleAxis(Mathf.Max(lid, lidRest) * a, right);
+            var look = Quaternion.AngleAxis(gaze.x * a * (1 - yawn), Vector3.up) * Quaternion.AngleAxis(gaze.y * a * (1 - yawn), right);
+            walker.EyeL.localRotation = walker.EyeR.localRotation = look;
+            // Mouth: yawns and a happy open smile on top of the chewing and reactions.
+            float open = yawn * 30 + happy * (9 + 3 * Mathf.Sin(creature.clock * 7));
+            joints[3].localRotation *= Quaternion.AngleAxis(open * a, right);
+            joints[2].localRotation *= Quaternion.AngleAxis(-yawn * 9 * a, right);
+            joints[1].localRotation *= Quaternion.AngleAxis(-yawn * 4 * a, right);
         }
         static float Envelope(float t, float duration, float ease)
         {
@@ -164,7 +234,8 @@ namespace TinyGiantProblems
             }
             var terrain=Terrain.activeTerrain;
             float ground=terrain ? terrain.SampleHeight(world)+terrain.transform.position.y : -5.5f;
-            world.y=ground+(.27f+lift*.76f*amount)*creature.transform.lossyScale.y;
+            float sole=walker ? walker.SoleHeight[leg] : .27f;
+            world.y=ground+(sole+lift*.9f*amount)*creature.transform.lossyScale.y;
             var target=transform.InverseTransformPoint(world);
             var delta=target-hipPoint;float distance=delta.magnitude;
             // Small extension accommodates the uneven stance in the supplied mesh.

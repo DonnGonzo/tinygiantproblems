@@ -251,7 +251,12 @@ namespace TinyGiantProblems
                 var mats = skeleton.body.sharedMaterials;
                 for (int i = 0; i < Mathf.Min(4, mats.Length); i++) walkerColors[i] = mats[i].color;
             }
-            if (skeleton && skeleton.body) coat.Add(skeleton.body);
+            if (skeleton && skeleton.body)
+            {
+                coat.Add(skeleton.body);
+                var walker = skeleton.GetComponent<MossbackWalker>();
+                if (walker && walker.Fur) coat.Add(walker.Fur);
+            }
             else if (frame.visual)
                 foreach (var r in frame.visual.GetComponentsInChildren<Renderer>())
                     if (r.bounds.size.magnitude > 25) coat.Add(r);
@@ -530,7 +535,9 @@ namespace TinyGiantProblems
                     continue;
                 }
                 r.GetPropertyBlock(block);
-                block.SetColor("_BaseColor", coatBase[i] * tint);
+                // The coat shows the grime; the bare face and skin only dull a little.
+                bool skin = skeleton && r == skeleton.body;
+                block.SetColor("_BaseColor", coatBase[i] * (skin ? Color.Lerp(Color.white, tint, .4f) : tint));
                 r.SetPropertyBlock(block);
             }
         }
