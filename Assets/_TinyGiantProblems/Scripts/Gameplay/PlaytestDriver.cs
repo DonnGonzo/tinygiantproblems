@@ -349,6 +349,77 @@ namespace TinyGiantProblems
             Finished?.Invoke();
         }
 
+        // ---- Emotes: every pose, the wheel, cancelling and a crewmate copy ----
+        public void RunEmotes() => StartCoroutine(EmoteRoute());
+
+        IEnumerator EmoteRoute()
+        {
+            Status = "Running"; checks.Clear(); errors = 0;
+            Application.logMessageReceived += OnLog;
+            Directory.CreateDirectory(Folder);
+            var g = Expedition.Instance; var p = g.player;
+            g.Begin(); p.automate = true;
+            yield return new WaitForSeconds(2);
+            var emotes = p.GetComponent<TechnicianEmotes>();
+            var rig = p.GetComponentInChildren<TechnicianRig>();
+            Check(emotes && rig, "Player has emotes and a rig");
+            if (!emotes || !rig) { Finish("emote-report.txt"); yield break; }
+            p.MoveOverride = Vector3.zero;
+            float wait = 0; while (!p.grounded && wait < 5) { wait += Time.deltaTime; yield return null; }
+            var hand = rig.bones[(int)TechnicianRig.Bone.HandR];
+            foreach (var id in Emotes.Wheel)
+            {
+                var restHand = p.model.InverseTransformPoint(hand.position);
+                bool played = emotes.Play(id);
+                yield return new WaitForSeconds(id == EmoteId.Sit || id == EmoteId.Dance ? 1.4f : .9f);
+                var m = p.model;
+                Render("emote-" + id.ToString().ToLower(), m.position + m.forward * 3.4f + m.right * 1.1f + Vector3.up * 1.5f, m.position + Vector3.up * .85f);
+                float moved = Vector3.Distance(restHand, p.model.InverseTransformPoint(hand.position));
+                Check(played && rig.emoteWeight > .8f && moved > .08f, $"{id} plays and moves the body (hand moved {moved:0.00} m)");
+                if (id == EmoteId.Dance)
+                {
+                    yield return new WaitForSeconds(4);
+                    Check(emotes.Current == EmoteId.Dance, "Dance keeps looping until you move");
+                }
+                float dur = Emotes.Duration(id);
+                if (dur > 0)
+                {
+                    yield return new WaitForSeconds(dur);
+                    Check(emotes.Current == EmoteId.None, $"{id} ends on its own");
+                }
+                else
+                {
+                    p.MoveOverride = Vector3.forward; yield return null; yield return null;
+                    p.MoveOverride = Vector3.zero;
+                    Check(emotes.Current == EmoteId.None, $"Moving cancels {id}");
+                }
+                yield return new WaitForSeconds(.6f);
+            }
+            // The wheel opens and closes.
+            var wheel = FindAnyObjectByType<EmoteWheel>();
+            Check(wheel, "Emote wheel exists");
+            if (wheel)
+            {
+                wheel.Open(); yield return null;
+                Check(GameUI.CapturesInput, "Open wheel holds the mouse");
+                Capture("emote-wheel");
+                wheel.Close();
+                Check(!GameUI.CapturesInput, "Wheel closes");
+            }
+            // A crewmate copy (no motor) plays emotes too.
+            var copy = Instantiate(p.model, g.creature.transform);
+            copy.position = p.model.position + p.model.right * 2.2f;
+            var copyRig = copy.GetComponentInChildren<TechnicianRig>(); copyRig.motor = null;
+            copyRig.emote = EmoteId.Cheer; copyRig.emoteStart = Time.time; EmoteBubble.Show(copy, Emotes.Bubble(EmoteId.Cheer));
+            emotes.Play(EmoteId.Wave);
+            yield return new WaitForSeconds(.8f);
+            Check(copyRig.emoteWeight > .8f, "A crewmate copy plays emotes");
+            { var m = p.model; Render("emote-crew", m.position + m.forward * 4.5f + m.right * 2.2f + Vector3.up * 1.6f, m.position + m.right * 1.1f + Vector3.up * .9f); }
+            Destroy(copy.gameObject);
+            p.automate = false;
+            Finish("emote-report.txt");
+        }
+
         // ---- Bath Day: the whole set piece, driven like a player would ----
         public void RunBath() => StartCoroutine(BathRoute());
 
@@ -698,6 +769,7 @@ namespace TinyGiantProblems
                 modes.Add((c, c.renderMode, c.worldCamera, c.planeDistance));
                 c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + .05f + c.sortingOrder * .001f;
             }
+            EmoteBubble.FaceAll(cam);
             Canvas.ForceUpdateCanvases();
             var rt = new RenderTexture(1600, 900, 24);
             var prev = RenderTexture.active; var prevTarget = cam.targetTexture;

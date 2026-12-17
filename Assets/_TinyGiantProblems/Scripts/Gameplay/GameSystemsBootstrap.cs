@@ -20,6 +20,7 @@ namespace TinyGiantProblems
             GameSettings.Apply();
             var player = game.player;
             if (!player.GetComponent<ToolAbilities>()) player.gameObject.AddComponent<ToolAbilities>().motor = player;
+            if (!player.GetComponent<TechnicianEmotes>()) player.gameObject.AddComponent<TechnicianEmotes>().motor = player;
             if (!player.GetComponentInChildren<TechnicianToolVisuals>(true))
             {
                 // Scenes built before the GiantTiny models were applied have no held-tool rig.

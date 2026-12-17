@@ -196,7 +196,7 @@ namespace TinyGiantProblems
             string D(UnityEngine.InputSystem.InputAction a) => "<color=#FFBC4A>" + GameInput.Display(a) + "</color>";
             return $"{D(GameInput.Jump)} jump   {D(GameInput.Sprint)} sprint   {D(GameInput.Brace)} brace/grip   {D(GameInput.Use)} use tool\n" +
                    $"{D(GameInput.Interact)} interact   {D(GameInput.Backpack)} bag   {D(GameInput.Drop)} drop   {D(GameInput.Reel)} reel\n" +
-                   $"Scroll or 1-9 pick a tool   {D(GameInput.ZoomModifier)} + scroll zoom\nHold {D(GameInput.Recover)} for the safety winch.   Rebind keys in Settings.";
+                   $"Scroll or 1-9 pick a tool   {D(GameInput.ZoomModifier)} + scroll zoom\nHold {D(GameInput.Recover)} for the safety winch.   Tap or hold {D(GameInput.Emote)} to emote.   Rebind keys in Settings.";
         }
 
         void ReturnToGuild() { FindAnyObjectByType<CrewSession>()?.Shutdown(); game.SetPause(false); game.Phase=ExpeditionPhase.Briefing; Cursor.lockState=CursorLockMode.None; Cursor.visible=true; NetworkStatus="Solo expedition"; }

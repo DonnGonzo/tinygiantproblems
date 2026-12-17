@@ -162,7 +162,7 @@ namespace TinyGiantProblems
                 ("Move forward", "Move", "up"), ("Move back", "Move", "down"), ("Move left", "Move", "left"), ("Move right", "Move", "right"),
                 ("Jump / let go", "Jump", null), ("Sprint", "Sprint", null), ("Brace / grip", "Brace", null), ("Use tool", "Use", null),
                 ("Interact", "Interact", null), ("Reel tether", "Reel", null), ("Drop item", "Drop", null), ("Pick up", "PickUp", null),
-                ("Backpack", "Backpack", null), ("Collector's book", "Collection", null), ("Safety winch", "Recover", null), ("Zoom modifier", "ZoomModifier", null),
+                ("Backpack", "Backpack", null), ("Collector's book", "Collection", null), ("Safety winch", "Recover", null), ("Zoom modifier", "ZoomModifier", null), ("Emotes", "Emote", null),
             };
             float y = -26;
             foreach (var (label, actionName, part) in rows)

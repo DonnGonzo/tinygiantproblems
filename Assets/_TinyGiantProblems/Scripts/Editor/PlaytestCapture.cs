@@ -47,6 +47,13 @@ namespace TinyGiantProblems.Editor
             Run();
         }
 
+        [MenuItem("Tiny Giant Problems/Playtest Capture (Emotes)")]
+        public static void RunEmotes()
+        {
+            SessionState.SetBool(Flag + ".Emotes", true);
+            Run();
+        }
+
         static readonly string[] ProgressKeys = { "TGP.Save.v1", "TGP.Placements.v1", "TGP.Missions.v1" };
 
         static void OnPlayMode(PlayModeStateChange change)
@@ -72,6 +79,7 @@ namespace TinyGiantProblems.Editor
             var driver = new GameObject("Playtest driver").AddComponent<PlaytestDriver>();
             driver.Finished = () => { if (SessionState.GetBool(Flag, false)) EditorApplication.isPlaying = false; };
             if (SessionState.GetBool(Flag + ".Hall", false)) { SessionState.EraseBool(Flag + ".Hall"); driver.Invoke(nameof(PlaytestDriver.RunHall), 1.5f); }
+            else if (SessionState.GetBool(Flag + ".Emotes", false)) { SessionState.EraseBool(Flag + ".Emotes"); driver.Invoke(nameof(PlaytestDriver.RunEmotes), 1.5f); }
             else if (SessionState.GetBool(Flag + ".Bath", false)) { SessionState.EraseBool(Flag + ".Bath"); driver.Invoke(nameof(PlaytestDriver.RunBath), 1.5f); }
             else driver.Run();
         }

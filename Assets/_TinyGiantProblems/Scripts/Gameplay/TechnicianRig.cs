@@ -23,7 +23,10 @@ namespace TinyGiantProblems
         public TechnicianMotor motor;
 
         // Smoothed layer weights, public for tests and the playtest report.
-        public float walk, run, climb, air, brace, hurt, jolt, holdTool, getUp, tumble;
+        public float walk, run, climb, air, brace, hurt, jolt, holdTool, getUp, tumble, emoteWeight;
+        // The emote being played (TechnicianEmotes sets it; crewmates get it over the network).
+        [System.NonSerialized] public EmoteId emote;
+        [System.NonSerialized] public float emoteStart;
         Quaternion spin = Quaternion.identity; Vector3 spinRate; float lastLaunch = -10;
         float phase, hatSwing, hatVel, landSquash, lastVy, idleClock;
         bool wasGrounded = true;
@@ -51,9 +54,29 @@ namespace TinyGiantProblems
         static float Damp(float current, float target, float speed, float dt) => Mathf.Lerp(current, target, 1 - Mathf.Exp(-speed * dt));
 
         Vector3[] eulers;
+        EmoteId lastEmote = EmoteId.Wave;
+
+        // Crewmates on other machines are plain copies with no motor: they
+        // breathe, and play whatever emote their owner is playing.
+        void CrewmatePose()
+        {
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            idleClock += dt;
+            for (int i = 0; i < (int)Bone.Count; i++) { bones[i].localPosition = restPositions[i]; bones[i].localRotation = Quaternion.identity; }
+            if (eulers == null) eulers = new Vector3[(int)Bone.Count]; else System.Array.Clear(eulers, 0, eulers.Length);
+            var e = eulers; var hipOffset = Vector3.zero;
+            e[(int)Bone.Chest].x += Mathf.Sin(idleClock * 1.7f) * 1.6f;
+            e[(int)Bone.UpperArmL].z += -4; e[(int)Bone.UpperArmR].z += 4;
+            emoteWeight = Damp(emoteWeight, emote != EmoteId.None ? 1 : 0, 8, dt);
+            if (emoteWeight > .001f) Emotes.Pose(emote == EmoteId.None ? lastEmote : emote, Time.time - emoteStart, emoteWeight, e, ref hipOffset);
+            if (emote != EmoteId.None) lastEmote = emote;
+            bones[(int)Bone.Hips].localPosition = restPositions[(int)Bone.Hips] + hipOffset;
+            for (int i = 0; i < (int)Bone.Count; i++) if (e[i] != Vector3.zero) bones[i].localRotation = Quaternion.Euler(e[i]);
+        }
         void LateUpdate()
         {
-            if (!motor || bones == null || bones.Length < (int)Bone.Count) return;
+            if (bones == null || bones.Length < (int)Bone.Count) return;
+            if (!motor) { CrewmatePose(); return; }
             // A wall can push the orbit camera inside the oversized hood.
             if (body && motor.orbitCamera && Expedition.Instance && Expedition.Instance.player == motor)
             {
@@ -228,6 +251,19 @@ namespace TinyGiantProblems
                 e[(int)Bone.Head].x += N(15) * 40 * f; e[(int)Bone.Head].z += N(16) * 35 * f;
                 e[(int)Bone.HatTip].x += N(17) * 45 * f;
             }
+
+            // Emote: fades the other layers out and plays its own pose.
+            emoteWeight = Damp(emoteWeight, emote != EmoteId.None ? 1 : 0, emote != EmoteId.None ? 9 : 6, dt);
+            if (emoteWeight > .001f)
+            {
+                for (int i = 0; i < e.Length; i++) e[i] *= 1 - emoteWeight;
+                hipOffset *= 1 - emoteWeight;
+                Emotes.Pose(emote == EmoteId.None ? lastEmote : emote, Time.time - emoteStart, emoteWeight, e, ref hipOffset);
+            }
+            if (emote != EmoteId.None) lastEmote = emote;
+            // Tuck the held tool away while emoting, so hands are free to wave.
+            bool showTool = emoteWeight < .5f;
+            if (tools && tools.gameObject.activeSelf != showTool) tools.gameObject.SetActive(showTool);
 
             // Landing squash.
             if (landSquash > .001f)

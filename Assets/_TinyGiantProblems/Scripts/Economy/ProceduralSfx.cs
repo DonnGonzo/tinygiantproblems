@@ -36,6 +36,27 @@ namespace TinyGiantProblems
         public static AudioClip Quack => quack ? quack : quack = Quacks("quack");
         public static AudioClip Whine => whine ? whine : whine = Whimper("whine");
         public static AudioClip Bell => bell ? bell : bell = Notes("bell", new[] { 1568f, 1175f }, .25f, .2f);
+        // Emote voices: short synth "words" for each emote.
+        static AudioClip[] emoteClips;
+        public static AudioClip EmoteVoice(int i)
+        {
+            if (emoteClips == null) emoteClips = new AudioClip[9];
+            if (i < 0 || i >= emoteClips.Length) return null;
+            if (emoteClips[i]) return emoteClips[i];
+            AudioClip c;
+            switch (i)
+            {
+                case 1: c = Notes("emote-hi", new[] { 660f, 880f }, .09f, .22f); break;
+                case 2: c = Notes("emote-woo", new[] { 523f, 659f, 784f, 1047f, 1319f }, .06f, .22f); break;
+                case 3: c = Notes("emote-dance", new[] { 392f, 494f, 587f, 494f, 659f, 587f, 494f, 392f }, .12f, .18f, true); break;
+                case 4: c = Notes("emote-laugh", new[] { 620f, 560f, 620f, 560f, 500f, 440f }, .08f, .2f); break;
+                case 5: c = Sweep("emote-shrug", 520, 340, .22f, .25f); break;
+                case 6: c = Sweep("emote-point", 500, 980, .12f, .22f); break;
+                case 7: c = Sweep("emote-sit", 360, 180, .25f, .25f); break;
+                default: c = Noise("emote-slap", .09f, .5f, 1, 400, 2200); break;
+            }
+            return emoteClips[i] = c;
+        }
         public static AudioClip Gulp => gulp ? gulp : gulp = Sweep("gulp", 420, 160, .16f, .45f);
 
         // A nasal two-honk quack: a buzzy carrier with a falling pitch.

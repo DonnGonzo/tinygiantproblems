@@ -31,6 +31,7 @@ namespace TinyGiantProblems
         public static InputAction Zoom => Get("Zoom");
         public static InputAction ZoomModifier => Get("ZoomModifier");
         public static InputAction Recover => Get("Recover");
+        public static InputAction Emote => Get("Emote");
         public static InputAction Pause => Get("Pause");
         static InputAction[] slots;
         public static InputAction Slot(int index) { if (slots == null) { slots = new InputAction[9]; for (int i = 0; i < 9; i++) slots[i] = Get("Slot" + (i + 1)); } return slots[index]; }

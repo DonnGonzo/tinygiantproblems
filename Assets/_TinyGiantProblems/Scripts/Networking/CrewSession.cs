@@ -11,7 +11,7 @@ namespace TinyGiantProblems
     /// <summary>Direct-IP prototype adapter. Mission state stays host-owned; motors are client-predicted.</summary>
     public sealed class CrewSession : MonoBehaviour
     {
-        [Serializable] public class Pose { public ulong id; public Vector3 position; public float yaw; public int tool; public bool braced, tethered; public int job=-1; public bool extract; }
+        [Serializable] public class Pose { public ulong id; public Vector3 position; public float yaw; public int tool; public bool braced, tethered; public int job=-1; public bool extract; public int emote, emoteSeq; }
         [Serializable] public class Snapshot { public Pose[] crew; public float[] progress; public float comfort, irritation, elapsed, clock, warning; public int phase, epoch; public string reaction; public float[] route; }
         NetworkManager manager;
         UnityTransport transport;
@@ -20,6 +20,7 @@ namespace TinyGiantProblems
         readonly Dictionary<ulong,Pose> poses=new Dictionary<ulong,Pose>();
         readonly Dictionary<ulong,Transform> models=new Dictionary<ulong,Transform>();
         readonly Dictionary<ulong,float> lastCare=new Dictionary<ulong,float>();
+        readonly Dictionary<ulong,int> emoteSeqs=new Dictionary<ulong,int>();
         float sendAt, connectDeadline;
         int epoch, receivedEpoch=-1;
         bool connectedOnce;
@@ -92,7 +93,8 @@ namespace TinyGiantProblems
             return new Pose { id=manager.LocalClientId, position=game.creature.transform.InverseTransformPoint(p.transform.position), yaw=p.model.eulerAngles.y,
                 tool=(int)p.selected, braced=p.braced, tethered=p.tethered,
                 job=p.Using && game.Nearest && !p.braced && !p.climbing && !game.Paused?Array.IndexOf(game.jobs,game.Nearest):-1,
-                extract=game.Phase==ExpeditionPhase.Extraction && p.InteractPressed };
+                extract=game.Phase==ExpeditionPhase.Extraction && p.InteractPressed,
+                emote=TechnicianEmotes.Local?(int)TechnicianEmotes.Local.Current:0, emoteSeq=TechnicianEmotes.Local?TechnicianEmotes.Local.Sequence:0 };
         }
         void Update()
         {
@@ -156,10 +158,23 @@ namespace TinyGiantProblems
             if(!models.TryGetValue(pose.id,out var model))
             {
                 model=Instantiate(game.player.model,game.creature.transform); model.name="Crewmate "+pose.id; models[pose.id]=model;
+                // A copy, not a player: its rig only breathes and plays emotes.
+                foreach(var r in model.GetComponentsInChildren<TechnicianRig>()) r.motor=null;
             }
             model.localPosition=pose.position; model.rotation=Quaternion.Euler(0,pose.yaw,0);
             var parentScale=game.creature.transform.lossyScale;
             model.localScale=new Vector3(1/parentScale.x,(pose.braced?.65f:1)/parentScale.y,1/parentScale.z);
+            var rig=model.GetComponentInChildren<TechnicianRig>();
+            if(rig)
+            {
+                var id=(EmoteId)Mathf.Clamp(pose.emote,0,(int)EmoteId.Facepalm);
+                if(!emoteSeqs.TryGetValue(pose.id,out var seq) || seq!=pose.emoteSeq)
+                {
+                    emoteSeqs[pose.id]=pose.emoteSeq;
+                    if(id!=EmoteId.None) { rig.emoteStart=Time.time; EmoteBubble.Show(model,Emotes.Bubble(id)); }
+                }
+                rig.emote=id;
+            }
             var tools=model.GetComponentInChildren<TechnicianToolVisuals>();
             if(tools) { tools.motor=null; tools.Show((CareTool)pose.tool); }
         }
